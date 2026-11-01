@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
-<meta name="app-build" content="20261101145431"/>
+<meta name="app-build" content="20261101150037"/>
 <meta http-equiv="X-Content-Type-Options" content="nosniff"/>
 <meta http-equiv="X-Frame-Options" content="DENY"/>
 <meta http-equiv="Referrer-Policy" content="strict-origin"/>
@@ -2482,7 +2482,7 @@ function renderMissingInfoCard() {
   var card = document.getElementById('missing-info-card');
   var host = document.getElementById('missing-info-chips');
   if (!card || !host) return;
-  var noRel   = 0, noPhone = 0, noEmail = 0, notInvited = 0;
+  var noRel   = 0, noPhone = 0, noEmail = 0, notInvited = 0, toTell = 0;
   // Follows the Guests filters, like the number cards above it — but not the
   // chip's own filter, so the counts don't change when you tap one.
   var savedExtra = _extraGuestFilter;
@@ -2494,6 +2494,7 @@ function renderMissingInfoCard() {
     if (!normalizePhoneForWhatsApp(g.phone)) noPhone++;
     if (!g.email) noEmail++;
     if (!g.invite_sent_at) notInvited++;
+    if (_eventsAddedIds(g).length) toTell++;
   });
   var chips = [];
   function chip(label, count, filterFn) {
@@ -2504,6 +2505,7 @@ function renderMissingInfoCard() {
       (on ? ' aria-pressed="true" title="Tap again to clear"' : '') + '>'
       + (on ? '&#10003; ' : '') + escapeAttr(label) + ' <strong>' + count + '</strong>' + (on ? ' &#10005;' : '') + '</button>');
   }
+  chip('New event to tell them about', toTell, 'toTell');
   chip('Missing relationship',  noRel,      'noRel');
   chip('Missing phone',         noPhone,    'noPhone');
   chip('Missing email',         noEmail,    'noEmail');
@@ -2549,6 +2551,7 @@ function _renderExtraFilterBanner() {
 function _missingChip_noRel()      { _missingApplyExtra(function(g) { return !g.relationship; },                       'guests missing relationship', 'noRel'); }
 function _missingChip_noPhone()    { _missingApplyExtra(function(g) { return !normalizePhoneForWhatsApp(g.phone); },    'guests missing phone', 'noPhone'); }
 function _missingChip_noEmail()    { _missingApplyExtra(function(g) { return !g.email; },                              'guests missing email', 'noEmail'); }
+function _missingChip_toTell()     { _missingApplyExtra(function(g) { return _eventsAddedIds(g).length > 0; },      'guests added to an event since their invite', 'toTell'); }
 function _missingChip_notInvited() { _missingApplyExtra(function(g) { return !g.invite_sent_at; },                     'guests not yet invited', 'notInvited'); }
 var _extraGuestFilter = null;
 var _extraGuestFilterLabel = '';
@@ -2967,6 +2970,9 @@ function renderTableView(guests, container) {
     var code       = escapeAttr(g.invitation_code || '');
     var isOverseas = String(g.is_overseas).toUpperCase() === 'TRUE';
     var overseasBadge = isOverseas ? ' <span class="overseas-badge">&#127757; Overseas</span>' : '';
+    var addedIds   = _eventsAddedIds(g);
+    if (addedIds.length) overseasBadge += ' <span class="overseas-badge" style="background:var(--gold-pale);color:var(--wine);" title="Added since their invite — not told yet">&#10133; New: ' +
+      escapeAttr(addedIds.map(function(eid) { return (eventsById[eid] || {}).name || eid; }).join(', ')) + '</span>';
     var dots       = buildEventDots(g);
     var rel        = escapeAttr([g.relationship, guestGroup(g)].filter(Boolean).join(' · '));
     var phone      = phoneWhatsAppHtml(g.phone);
@@ -3981,11 +3987,12 @@ function _sendGuestSave(id) {
       delete _guestSaves[id];
       if (g) {
         // The server derives fields on save (events from the seat cells).
-        ['events'].concat(ALL_EVENT_IDS.map(function(x) { return x + '_guests'; })).forEach(function(f) {
+        ['events', 'events_added'].concat(ALL_EVENT_IDS.map(function(x) { return x + '_guests'; })).forEach(function(f) {
           if (res && res[f] !== undefined) g[f] = res[f];
         });
         _canonAllocations(g);
         if (newRev) g._rev = newRev;
+        if (res && res.events_added !== undefined) { try { renderMissingInfoCard(); } catch (e) {} }
       }
       if (newRev && editingGuestId === id) editingGuestRev = newRev;
     })
@@ -4099,6 +4106,58 @@ function toggleDeletedSection(btn) {
 //   VIEW MODALS
 // ══════════════════════════════════════════════
 
+// Events added to an invite after it was sent (server: events_added), still
+// to be told about. Only events they're still invited to.
+function _eventsAddedIds(g) {
+  var now = String(g.events || '').split(',').map(function(x) { return x.trim(); });
+  return String(sanitiseValue(g.events_added) || '').split(',').map(function(x) { return x.trim(); })
+    .filter(function(id) { return id && now.indexOf(id) > -1; });
+}
+function _eventsAddedMessage(g) {
+  var ids = _eventsAddedIds(g);
+  var replied = allSubmittedCodes.has(String(g.invitation_code || '').toUpperCase().trim()) || allSubmittedCodes.has(g.invitation_code);
+  var url = (messageConfig && messageConfig.settings && messageConfig.settings.rsvpUrl) || 'https://jainishanay.com';
+  var evText = ids.map(function(id) {
+    var e = _eventInfoForGuest(g, id);
+    var seats = _seatsFor(g, id);
+    return ['*' + e.name + '*',
+      [e.date, e.time].filter(Boolean).length ? '🗓 ' + [e.date, e.time].filter(Boolean).join(' · ') : '',
+      e.venue ? '📍 ' + e.venue : '',
+      e.dress ? '👗 Dress code: ' + e.dress : '',
+      seats ? '👥 ' + seats + ' ' + (seats === 1 ? 'person' : 'people') : ''].filter(Boolean).join('\n');
+  }).join('\n\n');
+  return 'Hi ' + _guestDisplayName(g) + ',\n\n' +
+    'We’d love for you to also join us at ' + (ids.length === 1 ? 'this event' : 'these events') + ':\n\n' + evText + '\n\n' +
+    (replied
+      ? 'Please let us know if you can make it by replying to this message.'
+      : 'Please reply for all your events here: ' + url + '\nName: ' + _guestDisplayName(g) + '\nCode: ' + (g.invitation_code || '')) +
+    '\n\nWith love,\nJaini & Shanay';
+}
+function sendEventsAddedWhatsApp(guestId) {
+  var g = allGuests.find(function(x) { return x.id === guestId; });
+  if (!g) return;
+  window.open(buildWhatsAppUrl(g.phone, _eventsAddedMessage(g)), '_blank', 'noopener');
+}
+function markEventsTold(guestId, btn) {
+  var g = allGuests.find(function(x) { return x.id === guestId; });
+  if (!g) return;
+  var prev = g.events_added;
+  g.events_added = '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  google.script.run
+    .withSuccessHandler(function() {
+      showToast('Marked as told: ' + _guestDisplayName(g) + '.', 'success');
+      if (document.getElementById('view-modal-overlay') && !document.getElementById('view-modal-overlay').classList.contains('hidden')) openViewGuest(guestId);
+      applyFilters();
+    })
+    .withFailureHandler(function(err) {
+      g.events_added = prev;
+      if (btn) { btn.disabled = false; btn.textContent = '✓ Mark as told'; }
+      showToast('Couldn’t save: ' + ((err && err.message) || 'Unknown error'), 'error');
+    })
+    .markEventsTold({ guestId: guestId });
+}
+
 function openViewGuest(id) {
   var _vm = document.getElementById('view-modal'); if (_vm) _vm.classList.remove('modal--wide');
   var g = allGuests.find(function(x) { return x.id === id; });
@@ -4200,6 +4259,19 @@ function openViewGuest(id) {
     statusHtml += '<div style="display:flex;justify-content:flex-end;margin-top:.6rem;">' +
       '<button class="btn btn-primary btn-sm" onclick="openRecordReply(\'' + escapeAttr(g.id) + '\')" ' +
         'title="They replied by phone, message or in person">&#9998; Record their reply</button></div>';
+  }
+  var addedIds = _eventsAddedIds(g);
+  if (addedIds.length) {
+    var addedNames = addedIds.map(function(eid) { return (eventsById[eid] || {}).name || eid; }).join(', ');
+    statusHtml = '<div style="background:var(--gold-pale);border:1px solid rgba(184,146,74,.4);border-radius:2px;padding:.75rem .85rem;margin:.8rem 0;">' +
+      '<div style="font-weight:600;color:var(--wine);margin-bottom:.25rem;">&#10133; Added to ' + escapeAttr(addedNames) + ' since their invite</div>' +
+      '<div style="font-size:.78rem;color:var(--muted);margin-bottom:.6rem;">They haven’t been told yet.' +
+        (isSubmitted ? ' They’ve already replied, so record their answer for the new event with Change reply.' : '') + '</div>' +
+      '<div style="display:flex;gap:.5rem;flex-wrap:wrap;">' +
+        (normalizePhoneForWhatsApp(g.phone)
+          ? '<button class="btn btn-primary btn-sm" onclick="sendEventsAddedWhatsApp(\'' + escapeAttr(g.id) + '\')">&#128172; Tell them on WhatsApp</button>' : '') +
+        '<button class="btn btn-secondary btn-sm" onclick="markEventsTold(\'' + escapeAttr(g.id) + '\', this)">&#10003; Mark as told</button>' +
+      '</div></div>' + statusHtml;
   }
   statusHtml += '<div style="display:flex;justify-content:flex-end;margin-top:.5rem;">' +
     '<button class="btn btn-ghost btn-sm" onclick="openTravelForm(\'' + escapeAttr(g.id) + '\')">&#127976; Hotel &amp; travel' +

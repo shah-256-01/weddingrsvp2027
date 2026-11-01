@@ -127,6 +127,7 @@ function doPost(e) {
       'generateCode', 'markInviteSent', 'markReminderSent', 'markDetailsSent', 'updateRSVP', 'getBootstrap',
       'bulkDelete', 'bulkUpdate', 'bulkMarkInviteSent',
       'deleteRSVPSubmission', 'resetGuestRSVP', 'adminRecordRSVP', 'adminImportReplies', 'updateTravel',
+      'markEventsTold',
     ];
     const pinActions = [...ADMIN_ACTIONS, 'checkPin'];
     isAdminAction = pinActions.indexOf(action) > -1;
@@ -209,6 +210,7 @@ function doPost(e) {
     else if (action === 'resetGuestRSVP')   result = resetGuestRSVP(payload);
     else if (action === 'adminRecordRSVP')  result = adminRecordRSVP(payload);
     else if (action === 'adminImportReplies') result = adminImportReplies(payload);
+    else if (action === 'markEventsTold')   result = markEventsTold(payload);
     else if (action === 'updateTravel')     result = updateTravel(payload);
     else if (action === 'checkPin')         result = { ok: true };
     else if (action === 'validate') {
@@ -255,6 +257,7 @@ function doPost(e) {
       // would slow guest sign-ins. Admin loads read the sent column fresh
       // instead (see _withFreshInviteSent).
       'deleteRSVPSubmission', 'resetGuestRSVP', 'adminRecordRSVP', 'adminImportReplies', 'updateTravel',
+      'markEventsTold',
     ];
     if (MUTATING_ACTIONS.indexOf(action) > -1) {
       try { bumpAdminCacheVersion(); } catch (e) { /* best-effort */ }
@@ -349,7 +352,7 @@ function bumpAdminCacheVersion() {
 //   _rev           — the hash itself
 //   invite_sent_at — stamped ~700× during a send session by markInviteSent
 //   *_table        — seating, edited via its own updateSeating flow
-const REV_EXCLUDE = new Set(['id', '_rev', 'invite_sent_at', 'reminder_sent_at', 'details_sent_at']);
+const REV_EXCLUDE = new Set(['id', '_rev', 'invite_sent_at', 'reminder_sent_at', 'details_sent_at', 'events_added']);
 function _guestRev(obj) {
   // Empty values are skipped so that appending a new (blank) column to the
   // sheet — e.g. the {id}_names columns — doesn't change every guest's rev
@@ -522,7 +525,7 @@ function repairGuestSheet() {
     }
     const tidied = _canonGuestSheet(sheet, null);
     bumpAdminCacheVersion();
-    const known = new Set(guestHeaders().concat(TRAVEL_FIELDS, ['reminder_sent_at', 'details_sent_at']));
+    const known = new Set(guestHeaders().concat(TRAVEL_FIELDS, ['reminder_sent_at', 'details_sent_at', 'events_added']));
     const unused = headers.filter(function(h) { return h && !known.has(h); });
     const msg = 'repairGuestSheet: added ' + missing.length + ' column(s)' +
       (missing.length ? ' [' + missing.join(', ') + ']' : '') +
@@ -1347,6 +1350,11 @@ function updateGuest(payload) {
       }
     }
 
+    // Events before the edit, to spot ones added after the invite went out.
+    const before = {};
+    headers.forEach((h, i) => { before[h] = currentRow[i]; });
+    const eventsBefore = _derivedEventIds(before);
+
     // Batched write: reuse the row we already read for the rev check, patch
     // only the payload fields, write back in a single setValues call.
     const row = currentRow;
@@ -1369,10 +1377,45 @@ function updateGuest(payload) {
     const after = {};
     headers.forEach((h, i) => { after[h] = row[i]; });
     newRev = _guestRev(after);
+    payload.events_added = _trackAddedEvents(sheet, headers, rowNum, after, eventsBefore);
   } finally {
     lock.releaseLock();
   }
   return { ...payload, _rev: newRev };
+}
+
+// ── Events added after the invite went out ───────────────
+// `events_added` lists event ids added to an invite after it was sent, so
+// the admin knows who to tell. Events taken off again drop out of the list;
+// markEventsTold clears it. Not part of the rev (written on its own).
+function _trackAddedEvents(sheet, headers, rowNum, after, eventsBefore) {
+  const cur = String(after.events_added || '').split(',').map(x => x.trim()).filter(Boolean);
+  if (!String(after.invite_sent_at || '').trim()) return cur.join(',');
+  const now = _derivedEventIds(after);
+  const added = now.filter(id => eventsBefore.indexOf(id) < 0);
+  const next = EVENT_IDS.filter(id => now.indexOf(id) > -1 && (cur.indexOf(id) > -1 || added.indexOf(id) > -1));
+  const val = next.join(',');
+  if (val !== cur.join(',')) {
+    const idx = _ensureGuestColumn(sheet, headers, 'events_added').idx;
+    sheet.getRange(rowNum, idx + 1).setValue(val);
+  }
+  return val;
+}
+
+function markEventsTold(payload) {
+  const guestId = String((payload && payload.guestId) || '').trim();
+  if (!guestId) throw new Error('guestId required');
+  const sheet = getSheet(TABS.guests);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    const idx = headers.indexOf('events_added');
+    const rowNum = findRowById(sheet, guestId);
+    if (rowNum === -1) throw new Error('Guest not found: ' + guestId);
+    if (idx > -1) sheet.getRange(rowNum, idx + 1).setValue('');
+    return { ok: true, guestId: guestId };
+  } finally { lock.releaseLock(); }
 }
 
 // ── updateSeating ────────────────────────────────────────
