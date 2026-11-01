@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
-<meta name="app-build" content="20261101135449"/>
+<meta name="app-build" content="20261101145431"/>
 <meta http-equiv="X-Content-Type-Options" content="nosniff"/>
 <meta http-equiv="X-Frame-Options" content="DENY"/>
 <meta http-equiv="Referrer-Policy" content="strict-origin"/>
@@ -696,6 +696,9 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
       </select>
       <select id="filter-group" onchange="applyFilters()" title="Group">
         <option value="">All groups</option>
+      </select>
+      <select id="filter-event" onchange="applyFilters()" title="Event">
+        <option value="">All events</option>
       </select>
       <select id="filter-rsvp" onchange="applyFilters()">
         <option value="">All RSVP Status</option>
@@ -2073,7 +2076,7 @@ function checkLogin() {
 // window just gets fresh defaults.
 var _SS_KEYS = {
   tab: 'wa:tab', view: 'wa:view',
-  q: 'wa:search', rel: 'wa:relFilter', group: 'wa:groupFilter', rsvp: 'wa:rsvpFilter', overseas: 'wa:overseasFilter',
+  q: 'wa:search', rel: 'wa:relFilter', group: 'wa:groupFilter', event: 'wa:eventFilter', rsvp: 'wa:rsvpFilter', overseas: 'wa:overseasFilter',
   sort: 'wa:sort',
 };
 function _ssSet(k, v) { try { if (v == null || v === '') sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} }
@@ -2087,6 +2090,7 @@ function persistGuestFilters() {
   var so = (document.getElementById('guest-sort')         || {}).value || '';
   _ssSet(_SS_KEYS.q, q); _ssSet(_SS_KEYS.rel, r); _ssSet(_SS_KEYS.rsvp, s); _ssSet(_SS_KEYS.overseas, o);
   _ssSet(_SS_KEYS.group, (document.getElementById('filter-group') || {}).value || '');
+  _ssSet(_SS_KEYS.event, (document.getElementById('filter-event') || {}).value || '');
   _ssSet(_SS_KEYS.sort, so);
 }
 function restoreGuestFilters() {
@@ -2103,6 +2107,7 @@ function restoreGuestFilters() {
   if (oEl && o) oEl.value = o;
   if (sortEl && so) sortEl.value = so;
   _pendingGroupFilter = _ssGet(_SS_KEYS.group) || '';
+  _pendingEventFilter = _ssGet(_SS_KEYS.event) || '';
 }
 
 // ── Groups (sub-groups within a relationship, e.g. "Jays Friends") ──
@@ -2128,6 +2133,26 @@ function refreshGroupFilterOptions() {
   _pendingGroupFilter = '';
   var dl = document.getElementById('group-options');
   if (dl) dl.innerHTML = names.map(function(n) { return '<option value="' + escapeAttr(n) + '">'; }).join('');
+  refreshEventFilterOptions();
+}
+
+// Event filter: "Invited to X" / "Not invited to X" for each event.
+var _pendingEventFilter = '';
+function guestInvitedTo(g, id) {
+  var evs = String(g.events || '').split(',').map(function(x) { return x.trim(); }).filter(Boolean);
+  return evs.length ? evs.indexOf(id) > -1 : _seatsFor(g, id) > 0;
+}
+function refreshEventFilterOptions() {
+  var sel = document.getElementById('filter-event');
+  if (!sel || !allEvents || !allEvents.length) return;
+  var cur = sel.value || _pendingEventFilter;
+  sel.innerHTML = '<option value="">All events</option>' +
+    '<optgroup label="Invited to">' + allEvents.map(function(ev) {
+      return '<option value="in:' + escapeAttr(ev.id) + '">Invited to ' + escapeAttr(ev.name) + '</option>'; }).join('') + '</optgroup>' +
+    '<optgroup label="Not invited to">' + allEvents.map(function(ev) {
+      return '<option value="out:' + escapeAttr(ev.id) + '">Not invited to ' + escapeAttr(ev.name) + '</option>'; }).join('') + '</optgroup>';
+  if (cur && sel.querySelector('option[value="' + cur + '"]')) sel.value = cur;
+  _pendingEventFilter = '';
 }
 
 function switchTab(name, btn) {
@@ -2357,7 +2382,7 @@ function refreshStats() {
 }
 function _guestFiltersActive() {
   var v = function(id) { return ((document.getElementById(id) || {}).value || '').trim(); };
-  return !!(v('guest-search') || v('filter-relationship') || v('filter-group') || v('filter-rsvp') ||
+  return !!(v('guest-search') || v('filter-relationship') || v('filter-group') || v('filter-event') || v('filter-rsvp') ||
     v('filter-overseas') || _extraGuestFilter);
 }
 // The cards follow the Guests filters: with a filter on they count just the
@@ -2798,9 +2823,11 @@ function rebuildFilteredGuests() {
   var groupFilter = (document.getElementById('filter-group') || {}).value || '';
   var rsvpFilter = document.getElementById('filter-rsvp').value;
   var overseasFilter = document.getElementById('filter-overseas').value;
+  var eventFilter = (document.getElementById('filter-event') || {}).value || '';
+  var evMode = eventFilter.split(':')[0], evId = eventFilter.split(':')[1] || '';
 
   // Reset pagination counters if the filter/search changed since last render.
-  var fp = [q, relFilter, groupFilter, rsvpFilter, overseasFilter].join('|');
+  var fp = [q, relFilter, groupFilter, rsvpFilter, overseasFilter, eventFilter].join('|');
   if (fp !== _lastGuestFilterFingerprint) {
     _lastGuestFilterFingerprint = fp;
     _rsvpStatusShown = { submitted: RSVP_STATUS_PAGE, pending: RSVP_STATUS_PAGE };
@@ -2819,6 +2846,7 @@ function rebuildFilteredGuests() {
     }
     if (relFilter && canonRel(g.relationship || '') !== canonRel(relFilter)) return false;
     if (groupFilter === '__none__' ? guestGroup(g) : (groupFilter && guestGroup(g) !== groupFilter)) return false;
+    if (evId && guestInvitedTo(g, evId) !== (evMode === 'in')) return false;
     if (rsvpFilter === 'submitted' && !allSubmittedCodes.has(g.invitation_code)) return false;
     if (rsvpFilter === 'pending'   &&  allSubmittedCodes.has(g.invitation_code)) return false;
     var isOverseas = String(g.is_overseas || '').toUpperCase() === 'TRUE';
@@ -3421,7 +3449,8 @@ function _emptyGuestsWithClearBtn() {
   var s  = (document.getElementById('filter-rsvp')        || {}).value || '';
   var o  = (document.getElementById('filter-overseas')    || {}).value || '';
   var gr = (document.getElementById('filter-group')       || {}).value || '';
-  var anyFilter = q || r || s || o || gr || _extraGuestFilter;
+  var ef = (document.getElementById('filter-event')       || {}).value || '';
+  var anyFilter = q || r || s || o || gr || ef || _extraGuestFilter;
   return '<div class="empty-state">No guests found.' +
     (anyFilter
       ? ' <button class="btn btn-secondary btn-sm" onclick="clearAllFilters()" style="margin-left:.6rem;">Clear filters</button>'
@@ -3430,7 +3459,7 @@ function _emptyGuestsWithClearBtn() {
 }
 
 function clearAllFilters() {
-  var ids = ['guest-search','filter-relationship','filter-group','filter-rsvp','filter-overseas'];
+  var ids = ['guest-search','filter-relationship','filter-group','filter-event','filter-rsvp','filter-overseas'];
   ids.forEach(function(id) {
     var el = document.getElementById(id);
     if (el) el.value = '';
