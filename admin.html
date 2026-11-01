@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
-<meta name="app-build" content="20261028051422"/>
+<meta name="app-build" content="20261101135449"/>
 <meta http-equiv="X-Content-Type-Options" content="nosniff"/>
 <meta http-equiv="X-Frame-Options" content="DENY"/>
 <meta http-equiv="Referrer-Policy" content="strict-origin"/>
@@ -5153,7 +5153,10 @@ function _rsvpRows() {
       var ans = reply ? String(reply[id + ' Attending'] || '') : '';
       if (ans === 'Yes') {
         var n = Number(reply[id + ' Guests']) || 0;
-        ev[id] = { status: 'coming', people: n, seats: seats, names: _splitNames(String(reply[id + ' Names'] || '')) };
+        // unused: seats on the invite that won't be used (e.g. 3 of 4 coming).
+        // They count as declined so Coming + Declined + Waiting = Invited.
+        ev[id] = { status: 'coming', people: n, seats: Math.max(seats, n), unused: Math.max(0, seats - n),
+                   names: _splitNames(String(reply[id + ' Names'] || '')) };
         mostComing = Math.max(mostComing, n);
       } else if (ans === 'No') {
         ev[id] = { status: 'declined', people: seats, seats: seats, names: [] };
@@ -5173,7 +5176,7 @@ function _rsvpEventTotals(rows, id) {
   rows.forEach(function(r) {
     var e = r.ev[id]; if (!e) return;
     t.invited += e.seats; t.invitedInv++;
-    if (e.status === 'coming') { t.coming += e.people; t.comingInv++; }
+    if (e.status === 'coming') { t.coming += e.people; t.comingInv++; t.declined += e.unused; }
     else if (e.status === 'declined') { t.declined += e.people; t.declinedInv++; }
     else { t.waiting += e.people; t.waitingInv++; }
   });
@@ -5366,6 +5369,7 @@ function _rsvpListRows() {
   var stLabel = { coming: 'Coming', declined: 'Declined', waiting: 'Not replied yet', invited: 'Invited', replied: 'Replied', all: 'Everyone invited', allno: 'Can’t come at all', possible: 'Could come (confirmed + not replied)', upto: 'Could come (confirmed + not replied)' }[d.status] || '';
   if (d.event) {
     list = list.filter(function(r) { var e = r.ev[d.event]; return e && (d.status === 'invited' || e.status === d.status ||
+      (d.status === 'declined' && e.unused > 0) ||
       (d.status === 'possible' && (e.status === 'coming' || e.status === 'waiting'))); });
   } else if (d.status === 'replied') list = list.filter(function(r) { return r.reply; });
   else if (d.status === 'waiting') list = list.filter(function(r) { return !r.reply; });
@@ -5380,8 +5384,13 @@ function _rsvpListRows() {
 // aren't coming (not replied, can't come, everyone invited), which count the
 // people the invite was for.
 function _rsvpPeopleIn(r, evId) {
-  if (evId) { var e = r.ev[evId]; return e ? e.people : 0; }
   var st = _rsvpDrill ? _rsvpDrill.status : 'replied';
+  if (evId) {
+    var e = r.ev[evId];
+    if (!e) return 0;
+    if (st === 'declined' && e.status === 'coming') return e.unused;   // the part of the invite not coming
+    return st === 'invited' ? e.seats : e.people;
+  }
   if (st === 'upto') return r.reply ? r.coming : r.invited;
   return (st === 'waiting' || st === 'allno' || st === 'all') ? r.invited : r.coming;
 }
@@ -5472,6 +5481,7 @@ function _rsvpRowHtml(r, evId) {
   if (evId) {
     var e = r.ev[evId];
     if (e.status === 'coming') aside = '<span class="rsvp-tag coming">✓ ' + e.people + ' coming</span>' +
+      (e.unused ? '<div class="rsvp-row__meta">' + e.unused + ' of ' + e.seats + ' not coming</div>' : '') +
       (e.names.length ? '<div class="rsvp-row__meta">' + escapeAttr(e.names.join(', ')) + '</div>' : '');
     else if (e.status === 'declined') aside = '<span class="rsvp-tag declined">✕ Declined</span>';
     else aside = '<span class="rsvp-tag waiting">Waiting · ' + e.seats + ' invited</span>';
