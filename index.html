@@ -1001,10 +1001,14 @@ function eventDetails(id) {
     mapUrl: (function() { var m = pick('map', ''); var v = pick('venue', evt.venue); return /^https?:\/\//i.test(m) ? m : (v && v !== 'TBC' ? _mapsUrl(v) : ''); })(),
     departMap: xs.departFrom ? _mapsUrl(xs.departFrom) : '' });
 }
-// Events at our home: the address alone doesn't find it, so use its plus code.
-var RESIDENCE_MAP_URL = 'https://www.google.com/maps/search/?api=1&query=X398%2BV83+Thika';
+// Exact pins for venues a name search can miss (matched on the venue text).
+// An Events-tab map column still wins.
+var VENUE_MAP_URLS = [
+  [/our residence/i, 'https://www.google.com/maps/search/?api=1&query=X398%2BV83+Thika'],
+  [/glam hotel/i, 'https://maps.app.goo.gl/xpKtytRfRkohENaf7'],
+];
 function _mapsUrl(venue) {
-  if (/our residence/i.test(venue)) return RESIDENCE_MAP_URL;
+  for (var i = 0; i < VENUE_MAP_URLS.length; i++) if (VENUE_MAP_URLS[i][0].test(venue)) return VENUE_MAP_URLS[i][1];
   return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(venue);
 }
 // "Saturday 26 December 2026" → { dow: 'Sat', day: '26', mon: 'Dec' }

@@ -6492,10 +6492,14 @@ function _eventInfoForGuest(g, id) {
     // WhatsApp group invite link; an Events-tab group / group_brides / group_grooms column wins.
     group: (function() { var v = pick('group', xs.group || x.group); return /^https:\/\/chat\.whatsapp\.com\//i.test(v) ? v : ''; })() };
 }
-// Events at our home: the address alone doesn't find it, so use its plus code.
-var RESIDENCE_MAP_URL = 'https://www.google.com/maps/search/?api=1&query=X398%2BV83+Thika';
+// Exact pins for venues a name search can miss (matched on the venue text).
+// An Events-tab map column still wins. Keep in step with index.html.
+var VENUE_MAP_URLS = [
+  [/our residence/i, 'https://www.google.com/maps/search/?api=1&query=X398%2BV83+Thika'],
+  [/glam hotel/i, 'https://maps.app.goo.gl/xpKtytRfRkohENaf7'],
+];
 function _mapLink(place) {
-  if (/our residence/i.test(place)) return RESIDENCE_MAP_URL;
+  for (var i = 0; i < VENUE_MAP_URLS.length; i++) if (VENUE_MAP_URLS[i][0].test(place)) return VENUE_MAP_URLS[i][1];
   return 'https://maps.google.com/?q=' + encodeURIComponent(place).replace(/%20/g, '+').replace(/%2C/gi, ',');
 }
 // The {{events}} block: one short section per event they're coming to.
