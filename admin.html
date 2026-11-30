@@ -966,6 +966,7 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
           <code>{{url}}</code><span style="color:var(--muted);">RSVP website URL (from Message Settings)</span>
           <code>{{deadline}}</code><span style="color:var(--muted);">Deadline (invite or chase-up, from Message Settings)</span>
           <code>{{events}}</code><span style="color:var(--muted);">The events they&rsquo;re coming to, each with date &amp; time, venue (their side&rsquo;s), dress code and how many people &mdash; for the Event details message</span>
+          <code>{{groups}}</code><span style="color:var(--muted);">WhatsApp group links for the events they&rsquo;re coming to (their side&rsquo;s Mandvo group) &mdash; left out if none</span>
         </div>
         <div style="color:var(--muted);margin-top:.5rem;font-style:italic;font-size:.68rem;">
           Type these exactly (with the double curly braces). They'll be replaced per guest when the message is sent.
@@ -6041,7 +6042,7 @@ var DEFAULT_MSG_CONFIG = {
   settings: { rsvpUrl: '', chaseDeadline: '', inviteDeadline: '', defaultCountryCode: '' },
   templates: [
     { id: 't_invite', name: 'Initial Invite', body: 'Hi {{name}},\n\nYou are cordially invited to our wedding celebrations!\n\nRSVP here: {{url}}\n\nTo sign in, use:\n  Name: {{name}}\n  Code: {{code}}\n\nPlease respond by: {{deadline}}\n\nWe hope to see you there!' },
-    { id: 't_details', name: 'Event details', starTip: 1, body: 'Hi {{name}},\n\n' + DETAILS_STAR_TIP + '\n\nThank you for your RSVP — we can’t wait to celebrate with you! Here are the details for the events you’re joining us for:\n\n{{events}}\n\nYou can see these any time at {{url}} (sign in with your name and code {{code}}).\n\nWith love,\nJaini & Shanay' },
+    { id: 't_details', name: 'Event details', starTip: 1, groupsTip: 1, body: 'Hi {{name}},\n\n' + DETAILS_STAR_TIP + '\n\nThank you for your RSVP — we can’t wait to celebrate with you! Here are the details for the events you’re joining us for:\n\n{{events}}\n\n{{groups}}\n\nYou can see these any time at {{url}} (sign in with your name and code {{code}}).\n\nWith love,\nJaini & Shanay' },
     { id: 't_chase', name: 'Chase-Up', body: 'Hi {{name}},\n\nJust a friendly reminder to RSVP for the wedding!\n\nRSVP here: {{url}}\n\nTo sign in, use:\n  Name: {{name}}\n  Code: {{code}}\n\nDeadline: {{deadline}}\n\nLooking forward to hearing from you!' },
   ],
   relationshipDefaults: {},
@@ -6232,6 +6233,7 @@ function openTemplateEditor(templateId) {
         '<button type="button" class="btn btn-secondary btn-sm" onclick="insertTemplateVar(\'' + tid + '\',\'{{url}}\')" title="RSVP website URL">+ {{url}}</button>' +
         '<button type="button" class="btn btn-secondary btn-sm" onclick="insertTemplateVar(\'' + tid + '\',\'{{deadline}}\')" title="Deadline from Message Settings">+ {{deadline}}</button>' +
         '<button type="button" class="btn btn-secondary btn-sm" onclick="insertTemplateVar(\'' + tid + '\',\'{{events}}\')" title="Their events with time, venue and dress code">+ {{events}}</button>' +
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="insertTemplateVar(\'' + tid + '\',\'{{groups}}\')" title="WhatsApp group links for their events">+ {{groups}}</button>' +
       '</div>' +
       '<details style="margin-bottom:.7rem;">' +
         '<summary style="font-size:.7rem;color:var(--muted);cursor:pointer;">Preview with sample guest</summary>' +
@@ -6417,7 +6419,9 @@ function buildMessage(template, guest, deadline) {
     .replace(/\{\{code\}\}/g, code)
     .replace(/\{\{url\}\}/g, url)
     .replace(/\{\{deadline\}\}/g, deadline || '')
-    .replace(/\{\{events\}\}/g, function() { return _guestEventsText(guest); });
+    .replace(/\{\{events\}\}/g, function() { return _guestEventsText(guest); })
+    // No group links for their events: drop the placeholder and its blank line.
+    .replace(/\{\{groups\}\}(\n\n)?/g, function(m, gap) { var t = _guestGroupsText(guest); return t ? t + (gap || '') : ''; });
 }
 
 // ── Event details message ──
@@ -6426,30 +6430,38 @@ function buildMessage(template, guest, deadline) {
 var EVENT_EXTRAS = {
   Lg: { brides: { dress: 'Smart casual / Indian', note: 'Followed by brunch at V.O.C. Mahajanwadi, Thika' },
         grooms: { dress: 'Smart casual / Indian', note: 'Followed by lunch' } },
-  MS: { dress: 'Colourful Indo-Western' },
-  Ma: { brides: { dress: 'Traditional Indian', note: 'Followed by lunch' },
-        grooms: { dress: 'Traditional Indian', note: 'Followed by brunch' } },
+  MS: { dress: 'Colourful Indo-Western', group: 'https://chat.whatsapp.com/FQlRqinowbuDa70PMpP5jT' },
+  Ma: { brides: { dress: 'Traditional Indian', note: 'Followed by lunch', group: 'https://chat.whatsapp.com/JW6V8UibTWSGq8hKZnTCv1' },
+        grooms: { dress: 'Traditional Indian', note: 'Followed by brunch', group: 'https://chat.whatsapp.com/Hn990cziezy92FZgHCjCNB' } },
   Lu: {},
   MG: { dress: 'Smart casual / Indian', note: 'Followed by dinner' },
   // Groom's side travels with the Jaan, so their message gives its departure.
-  We: { brides: { dress: 'Traditional Indian', note: 'Jaan arrival 8:30 AM · Wedding ceremony 10:30 AM · Followed by lunch' },
+  We: { brides: { dress: 'Traditional Indian', note: 'Jaan arrival 8:30 AM · Wedding ceremony 10:30 AM · Followed by lunch', group: 'https://chat.whatsapp.com/B9Yaa1DoPe98xNZukutIiv' },
         grooms: { dress: 'Traditional Indian', note: 'Wedding ceremony 10:30 AM · Followed by lunch', time: '7:15 AM',
                   departTime: '7:15 AM', departFrom: 'Glam Hotel, Nairobi',
-                  ownTransport: 'Those using their own transport, please ensure you are there by 8:15 AM to join the Jaan entering the wedding venue.' } },
-  BT: { dress: 'Black tie' },
+                  ownTransport: 'Those using their own transport, please ensure you are there by 8:15 AM to join the Jaan entering the wedding venue.',
+                  group: 'https://chat.whatsapp.com/B9Yaa1DoPe98xNZukutIiv' } },
+  BT: { dress: 'Black tie', group: 'https://chat.whatsapp.com/CiDUAGhiFxo1v5zVAmSpJH' },
 };
-var DEFAULT_DETAILS_TEMPLATE = { id: 't_details', name: 'Event details', starTip: 1,
-  body: 'Hi {{name}},\n\n' + DETAILS_STAR_TIP + '\n\nThank you for your RSVP — we can’t wait to celebrate with you! Here are the details for the events you’re joining us for:\n\n{{events}}\n\nYou can see these any time at {{url}} (sign in with your name and code {{code}}).\n\nWith love,\nJaini & Shanay' };
+var DEFAULT_DETAILS_TEMPLATE = { id: 't_details', name: 'Event details', starTip: 1, groupsTip: 1,
+  body: 'Hi {{name}},\n\n' + DETAILS_STAR_TIP + '\n\nThank you for your RSVP — we can’t wait to celebrate with you! Here are the details for the events you’re joining us for:\n\n{{events}}\n\n{{groups}}\n\nYou can see these any time at {{url}} (sign in with your name and code {{code}}).\n\nWith love,\nJaini & Shanay' };
 function _ensureDetailsTemplate() {
   if (!messageConfig || !Array.isArray(messageConfig.templates)) return;
   var t = messageConfig.templates.find(function(x) { return x.id === 't_details'; });
   if (!t) { messageConfig.templates.push(JSON.parse(JSON.stringify(DEFAULT_DETAILS_TEMPLATE))); return; }
   // A template saved before the star tip existed gets it once, after the
   // greeting. If someone later deletes it and saves, it isn't added back.
-  if (t.starTip || /\bstar\b/i.test(t.body || '')) { t.starTip = 1; return; }
-  var body = String(t.body || ''), i = body.indexOf('\n\n');
-  t.body = i > -1 ? body.slice(0, i + 2) + DETAILS_STAR_TIP + '\n\n' + body.slice(i + 2) : DETAILS_STAR_TIP + '\n\n' + body;
+  if (!t.starTip && !/\bstar\b/i.test(t.body || '')) {
+    var body = String(t.body || ''), i = body.indexOf('\n\n');
+    t.body = i > -1 ? body.slice(0, i + 2) + DETAILS_STAR_TIP + '\n\n' + body.slice(i + 2) : DETAILS_STAR_TIP + '\n\n' + body;
+  }
   t.starTip = 1;
+  // Same for the WhatsApp group links: once, before the closing paragraph.
+  if (!t.groupsTip && (t.body || '').indexOf('{{groups}}') < 0) {
+    var b2 = String(t.body || ''), j = b2.lastIndexOf('\n\n');
+    t.body = j > -1 ? b2.slice(0, j + 2) + '{{groups}}\n\n' + b2.slice(j + 2) : b2 + '\n\n{{groups}}';
+  }
+  t.groupsTip = 1;
 }
 function _detailsSentAt(g) { return String(sanitiseValue(g.details_sent_at) || ''); }
 // Events the guest's latest reply says Yes to, in event order.
@@ -6476,7 +6488,9 @@ function _eventInfoForGuest(g, id) {
     depart: xs.departTime ? xs.departTime + ' from ' + xs.departFrom : '', ownTransport: xs.ownTransport || '',
     // An exact Google Maps link in the Events tab (map / map_brides / map_grooms) wins over a search.
     map: (function() { var m = pick('map'); var v = pick('venue'); return /^https?:\/\//i.test(m) ? m : (v && v !== 'TBC' ? _mapLink(v) : ''); })(),
-    departFrom: xs.departFrom || '', departMap: xs.departFrom ? _mapLink(xs.departFrom) : '' };
+    departFrom: xs.departFrom || '', departMap: xs.departFrom ? _mapLink(xs.departFrom) : '',
+    // WhatsApp group invite link; an Events-tab group / group_brides / group_grooms column wins.
+    group: (function() { var v = pick('group', xs.group || x.group); return /^https:\/\/chat\.whatsapp\.com\//i.test(v) ? v : ''; })() };
 }
 function _mapLink(place) { return 'https://maps.google.com/?q=' + encodeURIComponent(place).replace(/%20/g, '+').replace(/%2C/gi, ','); }
 // The {{events}} block: one short section per event they're coming to.
@@ -6499,6 +6513,16 @@ function _guestEventsText(g) {
       '👥 ' + n + ' ' + (n === 1 ? 'person' : 'people') + (names.length ? ' (' + names.join(', ') + ')' : '')
     ].filter(Boolean).join('\n');
   }).join('\n\n');
+}
+
+// The {{groups}} block: a WhatsApp group link for each event they're coming
+// to that has one (their side's group where the sides differ).
+function _guestGroupsText(g) {
+  var lines = _detailsComingIds(g).map(function(id) {
+    var e = _eventInfoForGuest(g, id);
+    return e.group ? e.name + ': ' + e.group : '';
+  }).filter(Boolean);
+  return lines.length ? '💬 *Join the WhatsApp group for your events* (updates and timings on the day):\n' + lines.join('\n') : '';
 }
 
 // Kept for any old caller: opening a guest's message now means opening the
