@@ -6462,6 +6462,9 @@ function _ensureDetailsTemplate() {
     t.body = j > -1 ? b2.slice(0, j + 2) + '{{groups}}\n\n' + b2.slice(j + 2) : b2 + '\n\n{{groups}}';
   }
   t.groupsTip = 1;
+  // A hotel note ({{hotel}}) was briefly added and then dropped; clear it
+  // from a template that was saved in between.
+  if ((t.body || '').indexOf('{{hotel}}') > -1) t.body = t.body.replace(/\n\n\{\{hotel\}\}|\{\{hotel\}\}\n\n|\{\{hotel\}\}/g, '');
 }
 function _detailsSentAt(g) { return String(sanitiseValue(g.details_sent_at) || ''); }
 // Events the guest's latest reply says Yes to, in event order.
