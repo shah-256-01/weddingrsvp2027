@@ -6492,7 +6492,12 @@ function _eventInfoForGuest(g, id) {
     // WhatsApp group invite link; an Events-tab group / group_brides / group_grooms column wins.
     group: (function() { var v = pick('group', xs.group || x.group); return /^https:\/\/chat\.whatsapp\.com\//i.test(v) ? v : ''; })() };
 }
-function _mapLink(place) { return 'https://maps.google.com/?q=' + encodeURIComponent(place).replace(/%20/g, '+').replace(/%2C/gi, ','); }
+// Events at our home: the address alone doesn't find it, so use its plus code.
+var RESIDENCE_MAP_URL = 'https://www.google.com/maps/search/?api=1&query=X398%2BV83+Thika';
+function _mapLink(place) {
+  if (/our residence/i.test(place)) return RESIDENCE_MAP_URL;
+  return 'https://maps.google.com/?q=' + encodeURIComponent(place).replace(/%20/g, '+').replace(/%2C/gi, ',');
+}
 // The {{events}} block: one short section per event they're coming to.
 function _guestEventsText(g) {
   var r = _latestReplyByCode()[String(g.invitation_code || '').toUpperCase().trim()];

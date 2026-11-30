@@ -1001,7 +1001,12 @@ function eventDetails(id) {
     mapUrl: (function() { var m = pick('map', ''); var v = pick('venue', evt.venue); return /^https?:\/\//i.test(m) ? m : (v && v !== 'TBC' ? _mapsUrl(v) : ''); })(),
     departMap: xs.departFrom ? _mapsUrl(xs.departFrom) : '' });
 }
-function _mapsUrl(venue) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(venue); }
+// Events at our home: the address alone doesn't find it, so use its plus code.
+var RESIDENCE_MAP_URL = 'https://www.google.com/maps/search/?api=1&query=X398%2BV83+Thika';
+function _mapsUrl(venue) {
+  if (/our residence/i.test(venue)) return RESIDENCE_MAP_URL;
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(venue);
+}
 // "Saturday 26 December 2026" → { dow: 'Sat', day: '26', mon: 'Dec' }
 function _dateBits(dateStr) {
   var m = String(dateStr || '').match(/([A-Za-z]{3})[a-z]*,?\s+(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3})/);
