@@ -967,7 +967,6 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
           <code>{{deadline}}</code><span style="color:var(--muted);">Deadline (invite or chase-up, from Message Settings)</span>
           <code>{{events}}</code><span style="color:var(--muted);">The events they&rsquo;re coming to, each with date &amp; time, venue (their side&rsquo;s), dress code and how many people &mdash; for the Event details message</span>
           <code>{{groups}}</code><span style="color:var(--muted);">WhatsApp group links for the events they&rsquo;re coming to (their side&rsquo;s Mandvo group) &mdash; left out if none</span>
-          <code>{{hotel}}</code><span style="color:var(--muted);">International guests only: their hotel is booked at Glam Hotel, 25th&ndash;30th December &mdash; left out for everyone else</span>
         </div>
         <div style="color:var(--muted);margin-top:.5rem;font-style:italic;font-size:.68rem;">
           Type these exactly (with the double curly braces). They'll be replaced per guest when the message is sent.
@@ -6043,7 +6042,7 @@ var DEFAULT_MSG_CONFIG = {
   settings: { rsvpUrl: '', chaseDeadline: '', inviteDeadline: '', defaultCountryCode: '' },
   templates: [
     { id: 't_invite', name: 'Initial Invite', body: 'Hi {{name}},\n\nYou are cordially invited to our wedding celebrations!\n\nRSVP here: {{url}}\n\nTo sign in, use:\n  Name: {{name}}\n  Code: {{code}}\n\nPlease respond by: {{deadline}}\n\nWe hope to see you there!' },
-    { id: 't_details', name: 'Event details', starTip: 1, groupsTip: 1, hotelTip: 1, body: 'Hi {{name}},\n\n' + DETAILS_STAR_TIP + '\n\nThank you for your RSVP — we can’t wait to celebrate with you! Here are the details for the events you’re joining us for:\n\n{{events}}\n\n{{groups}}\n\n{{hotel}}\n\nYou can see these any time at {{url}} (sign in with your name and code {{code}}).\n\nWith love,\nJaini & Shanay' },
+    { id: 't_details', name: 'Event details', starTip: 1, groupsTip: 1, body: 'Hi {{name}},\n\n' + DETAILS_STAR_TIP + '\n\nThank you for your RSVP — we can’t wait to celebrate with you! Here are the details for the events you’re joining us for:\n\n{{events}}\n\n{{groups}}\n\nYou can see these any time at {{url}} (sign in with your name and code {{code}}).\n\nWith love,\nJaini & Shanay' },
     { id: 't_chase', name: 'Chase-Up', body: 'Hi {{name}},\n\nJust a friendly reminder to RSVP for the wedding!\n\nRSVP here: {{url}}\n\nTo sign in, use:\n  Name: {{name}}\n  Code: {{code}}\n\nDeadline: {{deadline}}\n\nLooking forward to hearing from you!' },
   ],
   relationshipDefaults: {},
@@ -6235,7 +6234,6 @@ function openTemplateEditor(templateId) {
         '<button type="button" class="btn btn-secondary btn-sm" onclick="insertTemplateVar(\'' + tid + '\',\'{{deadline}}\')" title="Deadline from Message Settings">+ {{deadline}}</button>' +
         '<button type="button" class="btn btn-secondary btn-sm" onclick="insertTemplateVar(\'' + tid + '\',\'{{events}}\')" title="Their events with time, venue and dress code">+ {{events}}</button>' +
         '<button type="button" class="btn btn-secondary btn-sm" onclick="insertTemplateVar(\'' + tid + '\',\'{{groups}}\')" title="WhatsApp group links for their events">+ {{groups}}</button>' +
-        '<button type="button" class="btn btn-secondary btn-sm" onclick="insertTemplateVar(\'' + tid + '\',\'{{hotel}}\')" title="Hotel note for international guests">+ {{hotel}}</button>' +
       '</div>' +
       '<details style="margin-bottom:.7rem;">' +
         '<summary style="font-size:.7rem;color:var(--muted);cursor:pointer;">Preview with sample guest</summary>' +
@@ -6423,8 +6421,7 @@ function buildMessage(template, guest, deadline) {
     .replace(/\{\{deadline\}\}/g, deadline || '')
     .replace(/\{\{events\}\}/g, function() { return _guestEventsText(guest); })
     // No group links for their events: drop the placeholder and its blank line.
-    .replace(/\{\{groups\}\}(\n\n)?/g, function(m, gap) { var t = _guestGroupsText(guest); return t ? t + (gap || '') : ''; })
-    .replace(/\{\{hotel\}\}(\n\n)?/g, function(m, gap) { var t = _guestHotelText(guest); return t ? t + (gap || '') : ''; });
+    .replace(/\{\{groups\}\}(\n\n)?/g, function(m, gap) { var t = _guestGroupsText(guest); return t ? t + (gap || '') : ''; });
 }
 
 // ── Event details message ──
@@ -6446,8 +6443,8 @@ var EVENT_EXTRAS = {
                   group: 'https://chat.whatsapp.com/B9Yaa1DoPe98xNZukutIiv' } },
   BT: { dress: 'Black tie', group: 'https://chat.whatsapp.com/CiDUAGhiFxo1v5zVAmSpJH' },
 };
-var DEFAULT_DETAILS_TEMPLATE = { id: 't_details', name: 'Event details', starTip: 1, groupsTip: 1, hotelTip: 1,
-  body: 'Hi {{name}},\n\n' + DETAILS_STAR_TIP + '\n\nThank you for your RSVP — we can’t wait to celebrate with you! Here are the details for the events you’re joining us for:\n\n{{events}}\n\n{{groups}}\n\n{{hotel}}\n\nYou can see these any time at {{url}} (sign in with your name and code {{code}}).\n\nWith love,\nJaini & Shanay' };
+var DEFAULT_DETAILS_TEMPLATE = { id: 't_details', name: 'Event details', starTip: 1, groupsTip: 1,
+  body: 'Hi {{name}},\n\n' + DETAILS_STAR_TIP + '\n\nThank you for your RSVP — we can’t wait to celebrate with you! Here are the details for the events you’re joining us for:\n\n{{events}}\n\n{{groups}}\n\nYou can see these any time at {{url}} (sign in with your name and code {{code}}).\n\nWith love,\nJaini & Shanay' };
 function _ensureDetailsTemplate() {
   if (!messageConfig || !Array.isArray(messageConfig.templates)) return;
   var t = messageConfig.templates.find(function(x) { return x.id === 't_details'; });
@@ -6465,12 +6462,6 @@ function _ensureDetailsTemplate() {
     t.body = j > -1 ? b2.slice(0, j + 2) + '{{groups}}\n\n' + b2.slice(j + 2) : b2 + '\n\n{{groups}}';
   }
   t.groupsTip = 1;
-  // And the hotel note for international guests, straight after the groups.
-  if (!t.hotelTip && (t.body || '').indexOf('{{hotel}}') < 0) {
-    var b3 = String(t.body || '');
-    t.body = b3.indexOf('{{groups}}') > -1 ? b3.replace('{{groups}}', '{{groups}}\n\n{{hotel}}') : b3 + '\n\n{{hotel}}';
-  }
-  t.hotelTip = 1;
 }
 function _detailsSentAt(g) { return String(sanitiseValue(g.details_sent_at) || ''); }
 // Events the guest's latest reply says Yes to, in event order.
@@ -6545,13 +6536,6 @@ function _guestGroupsText(g) {
     return e.group ? e.name + ': ' + e.group : '';
   }).filter(Boolean);
   return lines.length ? '💬 *Join the WhatsApp group for your events* (updates and timings on the day):\n' + lines.join('\n') : '';
-}
-
-// The {{hotel}} block: international guests only.
-function _guestHotelText(g) {
-  return _isOverseasGuest(g)
-    ? '🏨 *Hotel:* If you’ve told us you need a hotel, we’ve booked you in at Glam Hotel, Nairobi from the 25th to the 30th of December (check-in 25th, check-out 30th).\n🗺 ' + _mapLink('Glam Hotel')
-    : '';
 }
 
 // Kept for any old caller: opening a guest's message now means opening the
