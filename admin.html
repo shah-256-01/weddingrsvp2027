@@ -6032,6 +6032,8 @@ function renderSettingsTab() {
 // ══════════════════════════════════════════════
 
 var messageConfig = null;
+// Asks guests to star the message in WhatsApp so they can find it again.
+var DETAILS_STAR_TIP = '⭐ *Please star this message* so you can find it easily later: press and hold it, then tap ⭐ Star. You’ll find it again under Starred messages in WhatsApp.';
 var _msgSaveTimer = null;
 var MSG_LOCAL_KEY = 'weddingAdmin_msgConfigV2';
 
@@ -6039,7 +6041,7 @@ var DEFAULT_MSG_CONFIG = {
   settings: { rsvpUrl: '', chaseDeadline: '', inviteDeadline: '', defaultCountryCode: '' },
   templates: [
     { id: 't_invite', name: 'Initial Invite', body: 'Hi {{name}},\n\nYou are cordially invited to our wedding celebrations!\n\nRSVP here: {{url}}\n\nTo sign in, use:\n  Name: {{name}}\n  Code: {{code}}\n\nPlease respond by: {{deadline}}\n\nWe hope to see you there!' },
-    { id: 't_details', name: 'Event details', body: 'Hi {{name}},\n\nThank you for your RSVP — we can’t wait to celebrate with you! Here are the details for the events you’re joining us for:\n\n{{events}}\n\nYou can see these any time at {{url}} (sign in with your name and code {{code}}).\n\nWith love,\nJaini & Shanay' },
+    { id: 't_details', name: 'Event details', starTip: 1, body: 'Hi {{name}},\n\n' + DETAILS_STAR_TIP + '\n\nThank you for your RSVP — we can’t wait to celebrate with you! Here are the details for the events you’re joining us for:\n\n{{events}}\n\nYou can see these any time at {{url}} (sign in with your name and code {{code}}).\n\nWith love,\nJaini & Shanay' },
     { id: 't_chase', name: 'Chase-Up', body: 'Hi {{name}},\n\nJust a friendly reminder to RSVP for the wedding!\n\nRSVP here: {{url}}\n\nTo sign in, use:\n  Name: {{name}}\n  Code: {{code}}\n\nDeadline: {{deadline}}\n\nLooking forward to hearing from you!' },
   ],
   relationshipDefaults: {},
@@ -6436,12 +6438,18 @@ var EVENT_EXTRAS = {
                   ownTransport: 'Those using their own transport, please ensure you are there by 8:15 AM to join the Jaan entering the wedding venue.' } },
   BT: { dress: 'Black tie' },
 };
-var DEFAULT_DETAILS_TEMPLATE = { id: 't_details', name: 'Event details',
-  body: 'Hi {{name}},\n\nThank you for your RSVP — we can’t wait to celebrate with you! Here are the details for the events you’re joining us for:\n\n{{events}}\n\nYou can see these any time at {{url}} (sign in with your name and code {{code}}).\n\nWith love,\nJaini & Shanay' };
+var DEFAULT_DETAILS_TEMPLATE = { id: 't_details', name: 'Event details', starTip: 1,
+  body: 'Hi {{name}},\n\n' + DETAILS_STAR_TIP + '\n\nThank you for your RSVP — we can’t wait to celebrate with you! Here are the details for the events you’re joining us for:\n\n{{events}}\n\nYou can see these any time at {{url}} (sign in with your name and code {{code}}).\n\nWith love,\nJaini & Shanay' };
 function _ensureDetailsTemplate() {
   if (!messageConfig || !Array.isArray(messageConfig.templates)) return;
-  if (messageConfig.templates.some(function(t) { return t.id === 't_details'; })) return;
-  messageConfig.templates.push(JSON.parse(JSON.stringify(DEFAULT_DETAILS_TEMPLATE)));
+  var t = messageConfig.templates.find(function(x) { return x.id === 't_details'; });
+  if (!t) { messageConfig.templates.push(JSON.parse(JSON.stringify(DEFAULT_DETAILS_TEMPLATE))); return; }
+  // A template saved before the star tip existed gets it once, after the
+  // greeting. If someone later deletes it and saves, it isn't added back.
+  if (t.starTip || /\bstar\b/i.test(t.body || '')) { t.starTip = 1; return; }
+  var body = String(t.body || ''), i = body.indexOf('\n\n');
+  t.body = i > -1 ? body.slice(0, i + 2) + DETAILS_STAR_TIP + '\n\n' + body.slice(i + 2) : DETAILS_STAR_TIP + '\n\n' + body;
+  t.starTip = 1;
 }
 function _detailsSentAt(g) { return String(sanitiseValue(g.details_sent_at) || ''); }
 // Events the guest's latest reply says Yes to, in event order.
