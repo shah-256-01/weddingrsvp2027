@@ -6536,9 +6536,9 @@ function _guestEventsText(g) {
 function _guestGroupsText(g) {
   var lines = _detailsComingIds(g).map(function(id) {
     var e = _eventInfoForGuest(g, id);
-    return e.group ? e.name + ': ' + e.group : '';
+    return e.group ? '*' + e.name + '*\n' + e.group : '';
   }).filter(Boolean);
-  return lines.length ? '💬 *Join the WhatsApp group for your events* (updates and timings on the day):\n' + lines.join('\n') : '';
+  return lines.length ? '💬 *Join the WhatsApp group for your events* (updates and timings on the day):\n\n' + lines.join('\n\n') : '';
 }
 
 // Kept for any old caller: opening a guest's message now means opening the
