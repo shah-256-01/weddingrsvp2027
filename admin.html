@@ -6474,7 +6474,7 @@ var DEFAULT_TRAVEL_TEMPLATE = { id: 't_travel', name: 'Travel (overseas guests)'
     'We can’t wait to welcome you to Kenya! ✈️ A few travel things so we can look after you:\n\n' +
     '*1. Your flights*\nIf you haven’t already, please send us your arrival and departure details (date, time and flight number) so we can organise your airport pick-up and drop-off.\n\n' +
     '*2. Extra hotel nights*\nIf you’re staying with us at Glam Hotel, Nairobi (25th–30th December) and would like to arrive earlier or stay on afterwards, let us know the dates so we can make sure you keep the same room throughout. (Any extra nights are at your own cost.)\n\n' +
-    '*3. Kenya eTA (entry permit)*\nMost visitors to Kenya need an Electronic Travel Authorisation (eTA) before they fly — every traveller, including children. Without it, the airline won’t let you board. Please apply by *mid-December*.\n👉 Apply here (official site only): https://www.etakenya.go.ke\n📖 Our step-by-step guide: {{url}} (sign in, then tap Travel)\n' +
+    '*3. Kenya eTA (entry permit)*\nMost visitors to Kenya need an Electronic Travel Authorisation (eTA) before they fly — every traveller, including children. Without it, the airline won’t let you board. Please apply *before 10th December* so it’s approved in plenty of time.\n👉 Apply here (official site only): https://www.etakenya.go.ke\n📖 Our step-by-step guide: {{url}} (sign in, then tap Travel)\n' +
     'The application asks for proof of where you’re staying. We’ll get you a letter from Glam Hotel for this — even if you’re not staying there, it makes the application easy. To prepare it, we need a copy of your passport (the photo page) for everyone travelling.\n\n' +
     '*Please reply to this message with:*\n• your flight details\n• any extra hotel nights\n• passport copies for your hotel letter\n\n' +
     'More travel info: {{url}}\n\nWith love,\nJaini & Shanay' };
@@ -6487,7 +6487,9 @@ function _ensureTravelTemplate() {
   if ((t.body || '').indexOf(oldEta) > -1) t.body = t.body.replace(oldEta, 'Most visitors to Kenya need an Electronic Travel Authorisation (eTA) before they fly — please apply as early as you can, don’t leave it to the last week.\n👉 Apply here (official site): https://www.etakenya.go.ke');
   // …and copies from before the guide went on the website.
   var oldEta2 = 'Most visitors to Kenya need an Electronic Travel Authorisation (eTA) before they fly — please apply as early as you can, don’t leave it to the last week.\n👉 Apply here (official site): https://www.etakenya.go.ke';
-  if ((t.body || '').indexOf(oldEta2) > -1) t.body = t.body.replace(oldEta2, 'Most visitors to Kenya need an Electronic Travel Authorisation (eTA) before they fly — every traveller, including children. Without it, the airline won’t let you board. Please apply by *mid-December*.\n👉 Apply here (official site only): https://www.etakenya.go.ke\n📖 Our step-by-step guide: {{url}} (sign in, then tap Travel)');
+  // Deadline moved from mid-December to before 10th December.
+  if ((t.body || '').indexOf('Please apply by *mid-December*.') > -1) t.body = t.body.replace('Please apply by *mid-December*.', 'Please apply *before 10th December* so it’s approved in plenty of time.');
+  if ((t.body || '').indexOf(oldEta2) > -1) t.body = t.body.replace(oldEta2, 'Most visitors to Kenya need an Electronic Travel Authorisation (eTA) before they fly — every traveller, including children. Without it, the airline won’t let you board. Please apply *before 10th December* so it’s approved in plenty of time.\n👉 Apply here (official site only): https://www.etakenya.go.ke\n📖 Our step-by-step guide: {{url}} (sign in, then tap Travel)');
 }
 function _travelMsgSentAt(g) { return String(sanitiseValue(g.travel_msg_sent_at) || ''); }
 function _detailsSentAt(g) { return String(sanitiseValue(g.details_sent_at) || ''); }
