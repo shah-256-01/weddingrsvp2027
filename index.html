@@ -434,6 +434,15 @@ body{background:var(--cream);color:var(--ink);font-family:var(--sans);font-weigh
 .overseas-card-numeral{font-family:var(--serif);color:var(--gold);font-size:1.2rem;min-width:1.8rem;flex-shrink:0;}
 .overseas-card p{font-size:var(--body);color:var(--ink-soft);line-height:1.7;margin-bottom:.5rem;}
 .overseas-card p:last-child{margin-bottom:0;}
+.eta h4{font-family:var(--serif);font-style:italic;font-size:1.15rem;color:var(--wine);margin:1.3rem 0 .45rem;}
+.eta ul,.eta ol{margin:0 0 .6rem 1.2rem;color:var(--ink-soft);font-size:var(--body);line-height:1.7;}
+.eta li{margin-bottom:.2rem;}
+.eta .eta-alert{background:var(--gold-pale,#F6EEDF);border-left:3px solid var(--wine);padding:.7rem .9rem;margin:.4rem 0 .8rem;}
+.eta .eta-note{font-size:var(--ui);color:var(--muted);}
+.eta-facts{width:100%;border-collapse:collapse;margin:.3rem 0 .6rem;font-size:var(--body);color:var(--ink-soft);}
+.eta-facts th{text-align:left;font-weight:600;color:var(--ink);padding:.45rem .6rem .45rem 0;vertical-align:top;white-space:nowrap;width:1%;}
+.eta-facts td{padding:.45rem 0;}
+.eta-facts tr+tr th,.eta-facts tr+tr td{border-top:1px solid var(--rule);}
 
 /* ── Tablet ── */
 @media (max-width:768px){
@@ -793,9 +802,66 @@ body{background:var(--cream);color:var(--ink);font-family:var(--sans);font-weigh
         <p style="font-size:var(--ui);color:var(--muted);margin-top:.5rem;">Everything you need to know for your trip.</p>
       </div>
 
-      <div class="overseas-card">
-        <div class="overseas-card-title"><span class="overseas-card-numeral">I.</span> Visas &amp; entry</div>
-        <p>You will need an e-visa to enter Kenya. Please check the guidance online for the visa you require before you travel.</p>
+      <div class="overseas-card eta" id="eta-guide">
+        <div class="overseas-card-title"><span class="overseas-card-numeral">I.</span> Entry to Kenya: the eTA</div>
+        <p>If you&rsquo;re flying to Kenya from abroad, you will probably need an <strong>Electronic Travel Authorisation (eTA)</strong>. Kenya stopped issuing visas in January 2024 and replaced them with the eTA.</p>
+        <p class="eta-alert"><strong>Without an approved eTA, the airline will not let you board.</strong></p>
+
+        <h4>Do I need one?</h4>
+        <p><strong>Yes</strong>, if you&rsquo;re travelling on a passport from the UK, Europe, the US, Canada, Asia, the Middle East, Australia or most other non-African countries. Every traveller needs their own eTA, <strong>including babies and children</strong>.</p>
+        <p><strong>No</strong>, if you are one of these:</p>
+        <ul>
+          <li>A holder of a valid <strong>Kenyan passport</strong></li>
+          <li>A citizen of an <strong>African Union member state</strong> (except Libya and Somalia)</li>
+          <li>A holder of Kenyan permanent residence, a valid Kenyan work permit or pass, or a re-entry pass</li>
+          <li>A transit passenger who stays inside the airport</li>
+        </ul>
+        <p class="eta-note"><strong>Dual nationals:</strong> if you hold a Kenyan passport, enter Kenya on it and you won&rsquo;t need an eTA.</p>
+
+        <h4>Where to apply</h4>
+        <p>Apply <strong>only</strong> on the official government website: <a href="https://www.etakenya.go.ke" target="_blank" rel="noopener">www.etakenya.go.ke</a>. Lots of third-party sites look official and charge extra fees, so avoid them.</p>
+
+        <h4>What you&rsquo;ll need</h4>
+        <ul>
+          <li><strong>Passport</strong> valid for at least <strong>6 months after your arrival date</strong>, with at least one blank page</li>
+          <li><strong>Passport-style photo or selfie</strong> (plain background, face clearly visible)</li>
+          <li><strong>Email address and phone number</strong></li>
+          <li><strong>Flight details</strong>, both arrival and departure</li>
+          <li><strong>Accommodation details:</strong> the name and address of where you&rsquo;re staying. <strong>We&rsquo;ll give you a letter from Glam Hotel</strong> for this &mdash; even if you&rsquo;re not staying there. Just send us a copy of your passport (the photo page) for everyone travelling.</li>
+          <li><strong>Debit or credit card</strong> to pay the fee</li>
+        </ul>
+        <p class="eta-note">Business travellers also need an invitation letter and the inviting Kenyan company&rsquo;s registration certificate.</p>
+
+        <h4>Cost and timing</h4>
+        <table class="eta-facts">
+          <tr><th>Fee</th><td>Around <strong>USD 30</strong> per person (check the website for the exact current amount)</td></tr>
+          <tr><th>Processing</th><td>Usually <strong>3 working days</strong>, sometimes longer</td></tr>
+          <tr><th>When to apply</th><td><strong>At least 1&ndash;2 weeks before you fly.</strong> Don&rsquo;t leave it to the last few days.</td></tr>
+          <tr><th>Validity</th><td>Single entry</td></tr>
+        </table>
+        <p class="eta-alert">For our <strong>25&ndash;30 December</strong> dates, please aim to apply by <strong>mid-December</strong>, before the holiday slowdown.</p>
+
+        <h4>Step by step</h4>
+        <ol>
+          <li>Go to <a href="https://www.etakenya.go.ke" target="_blank" rel="noopener">etakenya.go.ke</a> and choose <strong>Apply now</strong>.</li>
+          <li>Select <strong>Tourist</strong> as the purpose of travel, unless you&rsquo;re travelling for work.</li>
+          <li>Fill in your personal and passport details <strong>exactly as they appear in your passport</strong>.</li>
+          <li>Upload your photo and any supporting documents.</li>
+          <li>Enter your flight and accommodation details.</li>
+          <li>Pay the fee by card.</li>
+          <li>Watch your email. Approval comes as a <strong>PDF</strong>.</li>
+        </ol>
+        <p>Each person, including each child, needs a separate application. One person can submit them for the whole family.</p>
+
+        <h4>Before you fly</h4>
+        <ul>
+          <li>Print your approved eTA <strong>and</strong> keep a copy on your phone</li>
+          <li>Check that the passport number on the eTA matches the passport you&rsquo;re travelling with</li>
+          <li>Carry proof of your return or onward flight</li>
+          <li><strong>Yellow fever certificate:</strong> you need this if you&rsquo;re arriving from, or have recently travelled through, a country with yellow fever risk</li>
+        </ul>
+        <p><strong>Good to know:</strong> an eTA lets you board, but entry is still up to the immigration officer on arrival. It&rsquo;s single entry, though if you make a side trip to another East African Community country (for example Tanzania or Uganda), you can come back to Kenya while your eTA is still valid.</p>
+        <p class="eta-note"><em>Rules can change at short notice, so check etakenya.go.ke for the latest before you apply.</em></p>
       </div>
 
       <div class="overseas-card">
