@@ -1066,6 +1066,7 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
           <button type="button" role="tab" id="msgx-mode-invite" onclick="switchMsgMode('invite')">Invites</button>
           <button type="button" role="tab" id="msgx-mode-chase" onclick="switchMsgMode('chase')">Reminders</button>
           <button type="button" role="tab" id="msgx-mode-details" onclick="switchMsgMode('details')">Event details</button>
+          <button type="button" role="tab" id="msgx-mode-travel" onclick="switchMsgMode('travel')">&#9992; Travel</button>
         </div>
         <h2 class="msgx-h" id="msgx-groups-title">Who are you sending to?</h2>
         <p class="msgx-sub" id="msgx-groups-sub">Pick a group. You’ll only see their invites.</p>
@@ -6173,6 +6174,7 @@ function copyRsvpUrl(btn) {
 // ── Settings tab: Template CRUD ────────────
 function renderTemplateList() {
   _ensureDetailsTemplate();
+  _ensureTravelTemplate();
   if (!messageConfig) return;
   var container = document.getElementById('msg-templates-list');
   if (!messageConfig.templates.length) {
@@ -6466,6 +6468,22 @@ function _ensureDetailsTemplate() {
   // from a template that was saved in between.
   if ((t.body || '').indexOf('{{hotel}}') > -1) t.body = t.body.replace(/\n\n\{\{hotel\}\}|\{\{hotel\}\}\n\n|\{\{hotel\}\}/g, '');
 }
+// ── Travel message (overseas guests) ──
+var DEFAULT_TRAVEL_TEMPLATE = { id: 't_travel', name: 'Travel (overseas guests)',
+  body: 'Hi {{name}},\n\n' +
+    'We can’t wait to welcome you to Kenya! ✈️ A few travel things so we can look after you:\n\n' +
+    '*1. Your flights*\nIf you haven’t already, please send us your arrival and departure details (date, time and flight number) so we can organise your airport pick-up and drop-off.\n\n' +
+    '*2. Extra hotel nights*\nIf you’re staying with us at Glam Hotel, Nairobi (25th–30th December) and would like to arrive earlier or stay on afterwards, let us know the dates so we can make sure you keep the same room throughout. (Any extra nights are at your own cost.)\n\n' +
+    '*3. Kenya eTA (entry permit)*\nMost visitors to Kenya need to apply online for an Electronic Travel Authorisation (eTA) before they fly: https://www.etakenya.go.ke — please apply as early as you can, don’t leave it to the last week.\n' +
+    'The application asks for proof of where you’re staying. We’ll get you a letter from Glam Hotel for this — even if you’re not staying there, it makes the application easy. To prepare it, we need a copy of your passport (the photo page) for everyone travelling.\n\n' +
+    '*Please reply to this message with:*\n• your flight details\n• any extra hotel nights\n• passport copies for your hotel letter\n\n' +
+    'More travel info: {{url}}\n\nWith love,\nJaini & Shanay' };
+function _ensureTravelTemplate() {
+  if (!messageConfig || !Array.isArray(messageConfig.templates)) return;
+  if (messageConfig.templates.some(function(x) { return x.id === 't_travel'; })) return;
+  messageConfig.templates.push(JSON.parse(JSON.stringify(DEFAULT_TRAVEL_TEMPLATE)));
+}
+function _travelMsgSentAt(g) { return String(sanitiseValue(g.travel_msg_sent_at) || ''); }
 function _detailsSentAt(g) { return String(sanitiseValue(g.details_sent_at) || ''); }
 // Events the guest's latest reply says Yes to, in event order.
 function _detailsComingIds(g) {
@@ -6613,7 +6631,7 @@ function _writePendingMarks(list) {
 // clear=false marks sent, clear=true marks not sent. A newer action for the
 // same guest replaces any older queued one.
 function queueInviteMark(id, clear, kind) {
-  kind = (kind === 'reminder' || kind === 'details') ? kind : 'invite';
+  kind = (kind === 'reminder' || kind === 'details' || kind === 'travel') ? kind : 'invite';
   var list = _readPendingMarks().filter(function(x) { return !(x.id === id && (x.kind || 'invite') === kind); });
   list.push({ id: id, clear: !!clear, kind: kind, tries: 0 });
   _writePendingMarks(list);
@@ -6625,7 +6643,7 @@ function _applyPendingMarks() {
   _readPendingMarks().forEach(function(m) {
     var g = allGuests.find(function(x) { return x.id === m.id; });
     if (!g) return;
-    var f = m.kind === 'reminder' ? 'reminder_sent_at' : m.kind === 'details' ? 'details_sent_at' : 'invite_sent_at';
+    var f = m.kind === 'reminder' ? 'reminder_sent_at' : m.kind === 'details' ? 'details_sent_at' : m.kind === 'travel' ? 'travel_msg_sent_at' : 'invite_sent_at';
     if (m.clear) g[f] = '';
     else if (!sanitiseValue(g[f])) g[f] = new Date().toISOString();
   });
@@ -6643,26 +6661,27 @@ function _flushInviteMarks() {
   if (!m) return;
   _markFlushing = true;
   var same = function(x) { return x.id === m.id && x.clear === m.clear && (x.kind || 'invite') === (m.kind || 'invite'); };
-  var isRem = m.kind === 'reminder', isDet = m.kind === 'details';
+  var isRem = m.kind === 'reminder', isDet = m.kind === 'details', isTrv = m.kind === 'travel';
   google.script.run
     .withSuccessHandler(function(res) {
       _markFlushing = false;
       _writePendingMarks(_readPendingMarks().filter(function(x) { return !same(x); }));
       var g = allGuests.find(function(x) { return x.id === m.id; });
       var stillQueued = _readPendingMarks().some(function(x) { return x.id === m.id; });
-      if (g && !m.clear && !stillQueued && res && res.invite_sent_at && !isRem && !isDet) g.invite_sent_at = res.invite_sent_at;
+      if (g && !m.clear && !stillQueued && res && res.invite_sent_at && !isRem && !isDet && !isTrv) g.invite_sent_at = res.invite_sent_at;
+      if (g && !m.clear && !stillQueued && res && res.travel_msg_sent_at && isTrv) g.travel_msg_sent_at = res.travel_msg_sent_at;
       if (g && !m.clear && !stillQueued && res && res.details_sent_at && isDet) g.details_sent_at = res.details_sent_at;
       if (g && !m.clear && !stillQueued && res && res.reminder_sent_at && isRem) g.reminder_sent_at = res.reminder_sent_at;
       _flushInviteMarks();
     })
     .withFailureHandler(function(err) {
       _markFlushing = false;
-      if ((isRem || isDet) && /unknown action/i.test(String(err && err.message))) {
+      if ((isRem || isDet || isTrv) && /unknown action/i.test(String(err && err.message))) {
         // Apps Script not updated yet: the reminder stays recorded on this
         // device only (see _remindedLocal) — say so once.
         _writePendingMarks(_readPendingMarks().filter(function(x) { return !same(x); }));
         if (!_ssGet('wa:remOldServer')) { _ssSet('wa:remOldServer', '1');
-          showToast((isDet ? 'Event details sent are' : 'Reminders are') + ' only remembered on this phone until Apps Script is updated (paste the latest Code.gs and redeploy).', 'info', 9000); }
+          showToast((isTrv ? 'Travel messages sent are' : isDet ? 'Event details sent are' : 'Reminders are') + ' only remembered on this phone until Apps Script is updated (paste the latest Code.gs and redeploy).', 'info', 9000); }
         _flushInviteMarks();
         return;
       }
@@ -6681,7 +6700,7 @@ function _flushInviteMarks() {
       }
       _scheduleMarkFlush(Math.min(30000, 2000 * Math.pow(2, Math.min(tries, 4))));
     })
-    [isRem ? 'markReminderSent' : isDet ? 'markDetailsSent' : 'markInviteSent']({ guestId: m.id, clear: m.clear });
+    [isRem ? 'markReminderSent' : isDet ? 'markDetailsSent' : isTrv ? 'markTravelMsgSent' : 'markInviteSent']({ guestId: m.id, clear: m.clear });
 }
 
 // ── Reminders ──
@@ -6782,6 +6801,8 @@ function msgScopeGuests(mode, rel) {
   var list = _msgxInGroup(rel);
   // Event details: only guests who replied and are coming to something.
   if (mode === 'details') return list.filter(function(g) { return _detailsComingIds(g).length > 0; });
+  // Travel: overseas guests only, except those who replied that they can't come at all.
+  if (mode === 'travel') return list.filter(function(g) { return _msgxIsOverseas(g) && !(_msgxReplied(g) && !_detailsComingIds(g).length); });
   if (mode !== 'chase') return list;
   return list.filter(function(g) { return !_msgxReplied(g) && !!sanitiseValue(g.invite_sent_at); });
 }
@@ -6818,12 +6839,14 @@ function _msgxBuckets(mode, rel) {
     if (mode === 'invite' && sanitiseValue(g.invite_sent_at)) { b.done.push(g); return; }
     if (mode === 'chase' && _recentlyReminded(g)) { b.done.push(g); return; }
     if (mode === 'details' && _detailsSentAt(g)) { b.done.push(g); return; }
+    if (mode === 'travel' && _travelMsgSentAt(g)) { b.done.push(g); return; }
     if (!normalizePhoneForWhatsApp(g.phone)) { b.noPhone.push(g); return; }
     if (skips.has(g.id)) { b.skipped.push(g); return; }
     b.todo.push(g);
   });
   b.done.sort(function(a, c) {
     if (mode === 'details') return _detailsSentAt(c).localeCompare(_detailsSentAt(a));
+    if (mode === 'travel') return _travelMsgSentAt(c).localeCompare(_travelMsgSentAt(a));
     return mode === 'chase' ? _remindedAt(c).localeCompare(_remindedAt(a)) : String(c.invite_sent_at).localeCompare(String(a.invite_sent_at));
   });
   return b;
@@ -6834,7 +6857,7 @@ function findNextMessage(mode) {
 }
 
 function switchMsgMode(mode) {
-  if (mode !== 'invite' && mode !== 'chase' && mode !== 'details') return;
+  if (mode !== 'invite' && mode !== 'chase' && mode !== 'details' && mode !== 'travel') return;
   msgMode = mode;
   try { localStorage.setItem('weddingAdmin:msgMode', mode); } catch (e) {}
   _msgx.tab = 'todo';
@@ -6868,7 +6891,7 @@ function _msgxShow(step) {
 
 function msgxRender() {
   if (!document.getElementById('msgx-groups')) return;
-  ['invite', 'chase', 'details'].forEach(function(m) {
+  ['invite', 'chase', 'details', 'travel'].forEach(function(m) {
     var btn = document.getElementById('msgx-mode-' + m);
     if (btn) { btn.classList.toggle('active', msgMode === m); btn.setAttribute('aria-selected', msgMode === m ? 'true' : 'false'); }
   });
@@ -6896,11 +6919,12 @@ function msgxShowGroups() {
 
 function _msgxRenderGroups() {
   _msgxShow('groups');
-  var chase = msgMode === 'chase', det = msgMode === 'details';
-  document.getElementById('msgx-groups-title').textContent = chase ? 'Who needs a reminder?' : det ? 'Send event details' : 'Who are you sending to?';
+  var chase = msgMode === 'chase', det = msgMode === 'details', trv = msgMode === 'travel';
+  document.getElementById('msgx-groups-title').textContent = chase ? 'Who needs a reminder?' : det ? 'Send event details' : trv ? 'Travel message for overseas guests' : 'Who are you sending to?';
   document.getElementById('msgx-groups-sub').textContent = chase
     ? 'Pick a group. You’ll only see guests who haven’t replied yet.'
     : det ? 'Each guest gets their own list: the events they’re coming to, with time, venue and dress code. Only guests who’ve replied yes are shown.'
+    : trv ? 'Flights for pick-ups and drop-offs, extra hotel nights, and the Kenya eTA (we send a Glam Hotel letter — needs their passport copy). Only overseas guests are shown.'
     : 'Pick a group. You’ll only see their invites.';
   var groups = MSGX_GROUPS.map(function(x) { return x.rel; });
   if (_msgxInGroup(MSGX_NONE).length) groups.push(MSGX_NONE);
@@ -6914,7 +6938,15 @@ function _msgxGroupCard(rel, isAll) {
   var total = b.invitable.length;
   if (!b.all.length && !isAll) return '';
   var line, meta, pct, done;
-  if (msgMode === 'details') {
+  if (msgMode === 'travel') {
+    var abroad = b.scope.filter(_msgxHasEvents).length;
+    var leftT = b.todo.length + b.skipped.length;
+    done = abroad > 0 && leftT === 0 && !b.noPhone.length;
+    line = !abroad ? 'No overseas guests' : done ? '✓ Every overseas guest has it'
+      : leftT ? '<b>' + leftT + '</b> to send' : 'Only guests without a phone left';
+    meta = b.done.length + ' of ' + abroad + ' overseas sent' + (b.noPhone.length ? ' · ' + b.noPhone.length + ' without a phone' : '');
+    pct = abroad ? Math.round(b.done.length / abroad * 100) : 0;
+  } else if (msgMode === 'details') {
     var coming = b.scope.filter(_msgxHasEvents).length;
     var leftD = b.todo.length + b.skipped.length;
     done = coming > 0 && leftD === 0 && !b.noPhone.length;
@@ -6977,14 +7009,14 @@ function msgxShowList() {
 function _msgxRenderList() {
   _msgxShow('list');
   var rel = _msgx.group || '';
-  var chase = msgMode === 'chase', det = msgMode === 'details';
+  var chase = msgMode === 'chase', det = msgMode === 'details', trv = msgMode === 'travel';
   var b = _msgxBuckets(msgMode, rel);
-  var total = det ? b.scope.filter(_msgxHasEvents).length : b.invitable.length;
+  var total = (det || trv) ? b.scope.filter(_msgxHasEvents).length : b.invitable.length;
   var label = _msgxGroupLabel(rel) +
     (_msgx.sub ? ' › ' + (_msgx.sub === '__none__' ? 'No group' : _msgx.sub) : '') +
     (_msgx.where ? ' › ' + (_msgx.where === 'overseas' ? 'Overseas' : 'In Kenya') : '');
   var sentToday = 0;
-  if (!chase && !det) {
+  if (!chase && !det && !trv) {
     var inGroup = new Set(b.all.map(function(g) { return g.id; }));
     sentToday = _readSentToday().ids.filter(function(id) { return inGroup.has(id); }).length;
   }
@@ -6995,19 +7027,20 @@ function _msgxRenderList() {
   var meta = chase
     ? replied + ' of ' + total + ' replied · reminders only go to guests whose invite was sent'
     : det ? b.done.length + ' of ' + total + ' coming have their details'
+    : trv ? b.done.length + ' of ' + total + ' overseas guests sent'
     : b.done.length + ' of ' + total + ' sent' + (sentToday ? ' · ' + sentToday + ' today' : '');
 
   var cta;
   if (b.todo.length) {
-    cta = '<button type="button" class="msgx-cta" onclick="msgxStart()">&#9654; ' + (chase ? 'Start reminders' : det ? 'Start sending details' : 'Start sending') + ' · ' + b.todo.length + ' to go</button>';
+    cta = '<button type="button" class="msgx-cta" onclick="msgxStart()">&#9654; ' + (chase ? 'Start reminders' : det ? 'Start sending details' : trv ? 'Start travel messages' : 'Start sending') + ' · ' + b.todo.length + ' to go</button>';
   } else if (b.skipped.length) {
     cta = '<button type="button" class="msgx-cta" onclick="msgxRetrySkipped()">&#8634; Go through the ' + b.skipped.length + ' skipped</button>';
   } else {
-    cta = '<button type="button" class="msgx-cta" disabled>' + (chase ? '✓ Nobody to remind' : det && !total ? 'Nobody has said yes yet' : '✓ All sent') + '</button>';
+    cta = '<button type="button" class="msgx-cta" disabled>' + (chase ? '✓ Nobody to remind' : det && !total ? 'Nobody has said yes yet' : trv && !total ? 'No overseas guests here' : '✓ All sent') + '</button>';
   }
   document.getElementById('msgx-list-head').innerHTML =
     '<h2 class="msgx-h">' + escapeAttr(label) + '</h2>' +
-    '<div class="msgx-sub" style="margin:0;">' + (chase ? 'Reminders' : det ? 'Event details' : 'Invites') + ' · ' + escapeAttr(meta) + '</div>' +
+    '<div class="msgx-sub" style="margin:0;">' + (chase ? 'Reminders' : det ? 'Event details' : trv ? 'Travel (overseas)' : 'Invites') + ' · ' + escapeAttr(meta) + '</div>' +
     '<div class="msgx-bar"><i style="width:' + pct + '%"></i></div>' +
     cta;
   document.getElementById('msgx-share').classList.toggle('hidden', !_slugForSender(rel));
@@ -7029,8 +7062,8 @@ function _msgxRenderList() {
   var host = document.getElementById('msgx-rows');
   if (!rows.length) {
     var empty = q ? 'No guests match “' + escapeAttr(_msgx.q) + '”.'
-      : _msgx.tab === 'todo' ? (b.skipped.length ? 'Nothing left except the skipped guests.' : (chase ? 'Nobody left to remind. 🎉' : det ? (total ? 'Everyone coming has their details. 🎉' : 'Nobody in this group has said yes yet.') : 'Everyone in this group has their invite. 🎉'))
-      : _msgx.tab === 'done' ? (chase ? 'No reminders sent yet.' : det ? 'No details sent yet.' : 'No invites sent yet.')
+      : _msgx.tab === 'todo' ? (b.skipped.length ? 'Nothing left except the skipped guests.' : (chase ? 'Nobody left to remind. 🎉' : det ? (total ? 'Everyone coming has their details. 🎉' : 'Nobody in this group has said yes yet.') : trv ? (total ? 'Every overseas guest has the travel message. 🎉' : 'No overseas guests in this group.') : 'Everyone in this group has their invite. 🎉'))
+      : _msgx.tab === 'done' ? (chase ? 'No reminders sent yet.' : det ? 'No details sent yet.' : trv ? 'No travel messages sent yet.' : 'No invites sent yet.')
       : _msgx.tab === 'noEvents' ? 'Everyone in this group has at least one event.' : 'Nobody here.';
     host.innerHTML = '<div class="msgx-empty">' + empty + '</div>';
     return;
@@ -7051,6 +7084,8 @@ function _msgxRow(g) {
   var aside = '';
   if (_msgx.tab === 'done') aside = msgMode === 'details'
     ? '<span class="ok">✓ Details sent ' + escapeAttr(formatSentAt(_detailsSentAt(g))) + '</span>'
+    : msgMode === 'travel'
+    ? '<span class="ok">✓ Travel sent ' + escapeAttr(formatSentAt(_travelMsgSentAt(g))) + '</span>'
     : msgMode === 'chase'
     ? '<span class="ok">✓ Reminded ' + escapeAttr(formatSentAt(_remindedAt(g))) + '</span>'
     : '<span class="ok">✓ Sent ' + escapeAttr(formatSentAt(sanitiseValue(g.invite_sent_at))) + '</span>';
@@ -7187,6 +7222,10 @@ function _msgxTemplateFor(g) {
     var chaseTpl = tpls.find(function(t) { return /chase|remind/i.test(t.name + ' ' + t.id); });
     if (chaseTpl) return chaseTpl;
   }
+  if (msgMode === 'travel') {
+    _ensureTravelTemplate();
+    return tpls.find(function(t) { return t.id === 't_travel'; }) || DEFAULT_TRAVEL_TEMPLATE;
+  }
   if (msgMode === 'details') {
     _ensureDetailsTemplate();
     return tpls.find(function(t) { return t.id === 't_details'; }) || tpls.find(function(t) { return /detail/i.test(t.name + ' ' + t.id); }) || DEFAULT_DETAILS_TEMPLATE;
@@ -7202,6 +7241,13 @@ function _msgxBody(g) {
 }
 
 function _msgxEventChips(g) {
+  if (msgMode === 'travel') {
+    var hotel = _tv(g, 'hotel'), fl = _tv(g, 'arr_date') || _tv(g, 'arr_flight') || _tv(g, 'dep_date') || _tv(g, 'dep_flight');
+    return '<div class="msgx-chips">' +
+      '<span class="msgx-chip">Hotel <b>' + escapeAttr(hotel || 'not answered') + '</b></span>' +
+      '<span class="msgx-chip">Flights <b>' + (fl ? 'given' : 'missing') + '</b></span>' +
+      (_hasTravel(g) ? '<span class="msgx-chip">' + escapeAttr(_travelSummary(g)) + '</span>' : '') + '</div>';
+  }
   if (msgMode === 'details') {
     var r = _latestReplyByCode()[String(g.invitation_code || '').toUpperCase().trim()];
     var yes = _detailsComingIds(g);
@@ -7237,11 +7283,11 @@ function _msgxRenderSend() {
   var who = [escapeAttr(sanitiseValue(g.phone) || 'No phone')];
   if (g.invitation_code) who.push('Code <span class="code-pill">' + escapeAttr(g.invitation_code) + '</span>');
   var status = '';
-  if (!chase && sentAt && !_msgx.sent) status = '<div class="msgx-who" style="color:var(--green);">✓ Invite already sent ' + escapeAttr(formatSentAt(sentAt)) + '</div>';
+  if (!chase && msgMode !== 'travel' && sentAt && !_msgx.sent) status = '<div class="msgx-who" style="color:var(--green);">✓ Invite already sent ' + escapeAttr(formatSentAt(sentAt)) + '</div>';
   var remAt = chase ? _remindedAt(g) : '';
   if (chase && remAt && !_msgx.sent) status = '<div class="msgx-who" style="color:var(--green);">✓ Reminded ' + escapeAttr(formatSentAt(remAt)) + '</div>';
-  var detAt = msgMode === 'details' ? _detailsSentAt(g) : '';
-  if (detAt && !_msgx.sent) status = '<div class="msgx-who" style="color:var(--green);">✓ Details already sent ' + escapeAttr(formatSentAt(detAt)) + '</div>';
+  var detAt = msgMode === 'details' ? _detailsSentAt(g) : msgMode === 'travel' ? _travelMsgSentAt(g) : '';
+  if (detAt && !_msgx.sent) status = '<div class="msgx-who" style="color:var(--green);">✓ ' + (msgMode === 'travel' ? 'Travel message' : 'Details') + ' already sent ' + escapeAttr(formatSentAt(detAt)) + '</div>';
 
   var tplPicker = '';
   if (messageConfig && messageConfig.templates.length > 1 && !_msgx.sent) {
@@ -7260,7 +7306,7 @@ function _msgxRenderSend() {
   if (_msgx.sent) {
     var next = b.todo[0];
     actions =
-      '<div class="msgx-done">✓ ' + (chase ? 'Reminder sent to ' : msgMode === 'details' ? 'Details sent to ' : 'Sent to ') + escapeAttr(name) + '</div>' +
+      '<div class="msgx-done">✓ ' + (chase ? 'Reminder sent to ' : msgMode === 'details' ? 'Details sent to ' : msgMode === 'travel' ? 'Travel message sent to ' : 'Sent to ') + escapeAttr(name) + '</div>' +
       (next
         ? '<button type="button" class="msgx-cta" id="msgx-primary" onclick="msgxNext()">Next: ' + escapeAttr(_msgxName(next)) + ' &#8594;</button>'
         : '<button type="button" class="msgx-cta" id="msgx-primary" onclick="msgxShowList()">✓ All done — back to the list</button>') +
@@ -7268,12 +7314,12 @@ function _msgxRenderSend() {
   } else if (phoneOk) {
     var waUrl = buildWhatsAppUrl(g.phone, body);
     actions =
-      '<a class="msgx-cta msgx-cta--wa" id="msgx-primary" href="' + escapeAttr(waUrl) + '" target="_blank" rel="noopener" onclick="msgxSent()">&#128172; ' + (detAt ? 'Send details again' : msgMode === 'details' ? 'Open WhatsApp' : !chase && sentAt ? 'Resend on WhatsApp' : chase && remAt ? 'Remind again on WhatsApp' : 'Open WhatsApp') + '</a>' +
+      '<a class="msgx-cta msgx-cta--wa" id="msgx-primary" href="' + escapeAttr(waUrl) + '" target="_blank" rel="noopener" onclick="msgxSent()">&#128172; ' + (detAt ? (msgMode === 'travel' ? 'Send again' : 'Send details again') : (msgMode === 'details' || msgMode === 'travel') ? 'Open WhatsApp' : !chase && sentAt ? 'Resend on WhatsApp' : chase && remAt ? 'Remind again on WhatsApp' : 'Open WhatsApp') + '</a>' +
       '<div class="msgx-sub-actions">' +
         '<button type="button" onclick="msgxSkip()">Skip for now</button>' +
         '<button type="button" onclick="msgxCopy()">Copy message</button>' +
       '</div>' +
-      (msgMode === 'details' ? (detAt ? '<button type="button" class="msgx-undo" onclick="msgxUndoSent()">Mark details as not sent</button>' : '')
+      ((msgMode === 'details' || msgMode === 'travel') ? (detAt ? '<button type="button" class="msgx-undo" onclick="msgxUndoSent()">Mark as not sent</button>' : '')
         : (!chase && sentAt ? '<button type="button" class="msgx-undo" onclick="msgxUndoSent()">Mark as not sent</button>' : ''));
   } else {
     actions =
@@ -7327,6 +7373,9 @@ function msgxSent() {
   } else if (msgMode === 'details') {
     g.details_sent_at = new Date().toISOString();
     queueInviteMark(id, false, 'details');
+  } else if (msgMode === 'travel') {
+    g.travel_msg_sent_at = new Date().toISOString();
+    queueInviteMark(id, false, 'travel');
   } else {
     var now = new Date().toISOString();
     g.reminder_sent_at = now;
@@ -7345,6 +7394,14 @@ function msgxSent() {
 function msgxUndoSent() {
   var g = _msgxFind(_msgx.current);
   if (!g) return;
+  if (msgMode === 'travel') {
+    g.travel_msg_sent_at = '';
+    _msgx.sent = false;
+    _msgxRenderSend();
+    queueInviteMark(g.id, true, 'travel');
+    showToast(_msgxName(g) + ' is back in the travel queue.', 'info', 2200);
+    return;
+  }
   if (msgMode === 'details') {
     g.details_sent_at = '';
     _msgx.sent = false;
