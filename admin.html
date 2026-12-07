@@ -772,6 +772,20 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
       <div id="replies-results"></div>
     </div>
     <div class="admin-card" style="margin-top:1.2rem;">
+      <div class="admin-card-title">Import Travel</div>
+      <p style="font-size:.76rem;color:var(--muted);margin-bottom:.85rem;line-height:1.55;">Add flight details for many guests at once. A CSV with <code>invitation_code</code> and any of: <code>arrival_date</code>, <code>arrival_time</code>, <code>arrival_flight</code>, <code>departure_date</code>, <code>departure_time</code>, <code>departure_flight</code>, <code>hotel</code> (Yes/No), <code>rooms</code>, <code>people</code>, <code>checkin</code>, <code>checkout</code>, <code>transfer</code> (Both/Arrival/Departure/No), <code>notes</code>. Dates as 2026-12-21, times as 05:40 (Nairobi time). Blank cells leave what’s already saved.</p>
+      <div class="csv-drop-zone" onclick="document.getElementById('travel-file-input').click()">
+        <p style="font-size:.84rem;color:var(--muted);">Click to select the travel CSV</p>
+        <input type="file" id="travel-file-input" accept=".csv" class="hidden" onchange="handleTravelImportFile(this.files[0]); this.value='';"/>
+      </div>
+      <div id="travel-import-preview" style="margin-top:1rem;"></div>
+      <div style="margin-top:1rem;text-align:center;" id="travel-import-actions" class="hidden">
+        <button class="btn btn-primary btn-sm" id="travel-import-btn" onclick="importTravelRows()">Save travel details</button>
+        <button class="btn btn-ghost btn-sm" onclick="clearTravelImport()">Clear</button>
+      </div>
+      <div id="travel-import-results"></div>
+    </div>
+    <div class="admin-card" style="margin-top:1.2rem;">
       <div class="admin-card-title">Generate Invitation Code</div>
       <p style="font-size:.76rem;color:var(--muted);margin-bottom:.85rem;">Codes are unique per guest. Click Generate for a fresh one, then copy it onto a physical invite or into your message template.</p>
       <div style="background:var(--gold-pale);border:1px solid rgba(184,146,74,.3);padding:1rem;text-align:center;border-radius:2px;margin:.7rem 0;">
@@ -4759,6 +4773,98 @@ function importReplies() {
       })
       .withFailureHandler(function(e) { finish((e && e.message) || 'The server didn’t respond.'); })
       .adminImportReplies({ rows: chunk });
+  }
+  next();
+}
+
+// ── Import travel ────────────────────────────────────────
+// Flights (and optionally hotel) for many guests, matched by invitation
+// code. Only the columns given are sent, so blank cells keep what's saved.
+// Server: updateTravel, one guest at a time.
+var _travelImportRows = [];
+var _TRAVEL_IMPORT_COLS = {
+  arrivaldate: 'travel_arr_date', arrivaltime: 'travel_arr_time', arrivalflight: 'travel_arr_flight',
+  departuredate: 'travel_dep_date', departuretime: 'travel_dep_time', departureflight: 'travel_dep_flight',
+  hotel: 'travel_hotel', rooms: 'travel_rooms', people: 'travel_people', checkin: 'travel_checkin',
+  checkout: 'travel_checkout', transfer: 'travel_transfer', notes: 'travel_notes'
+};
+function handleTravelImportFile(file) {
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    var text = String(e.target.result || '');
+    if (text.charCodeAt(0) === 0xFEFF) text = text.substring(1);
+    var lines = text.split('\n').map(function(l) { return l.trim(); }).filter(Boolean);
+    var res = document.getElementById('travel-import-results');
+    res.innerHTML = '';
+    var norm = function(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
+    var headers = lines.length ? parseCSVLine(lines[0]).map(norm) : [];
+    var codeIdx = headers.indexOf('invitationcode'); if (codeIdx < 0) codeIdx = headers.indexOf('code');
+    if (lines.length < 2 || codeIdx < 0) {
+      _travelImportRows = []; renderTravelImportPreview();
+      res.innerHTML = '<div class="upload-results upload-error">The file needs an <code>invitation_code</code> column and at least one row.</div>';
+      return;
+    }
+    _travelImportRows = lines.slice(1).map(function(line) {
+      var v = parseCSVLine(line), travel = {};
+      headers.forEach(function(h, i) {
+        var f = _TRAVEL_IMPORT_COLS[h], val = String(v[i] == null ? '' : v[i]).trim();
+        if (f && val) travel[f] = val;
+      });
+      var name = headers.indexOf('name') > -1 ? String(v[headers.indexOf('name')] || '').trim() : '';
+      return { code: String(v[codeIdx] || '').toUpperCase().trim(), name: name, travel: travel };
+    }).filter(function(r) { return r.code; });
+    renderTravelImportPreview();
+  };
+  reader.readAsText(file);
+}
+function _travelImportGuest(code) {
+  return allGuests.find(function(x) {
+    return String(x.status || '').toUpperCase() !== 'DELETED' && String(x.invitation_code || '').toUpperCase().trim() === code;
+  });
+}
+function renderTravelImportPreview() {
+  var box = document.getElementById('travel-import-preview');
+  var actions = document.getElementById('travel-import-actions');
+  if (!_travelImportRows.length) { box.innerHTML = ''; actions.classList.add('hidden'); return; }
+  var missing = 0;
+  var rows = _travelImportRows.map(function(r) {
+    var g = _travelImportGuest(r.code); if (!g) missing++;
+    var t = r.travel;
+    var arr = [t.travel_arr_date, t.travel_arr_time, t.travel_arr_flight].filter(Boolean).join(' · ');
+    var dep = [t.travel_dep_date, t.travel_dep_time, t.travel_dep_flight].filter(Boolean).join(' · ');
+    return '<tr><td style="padding:.3rem .5rem;font-family:monospace;">' + escapeAttr(r.code) + '</td>' +
+      '<td style="padding:.3rem .5rem;' + (g ? '' : 'color:var(--wine);') + '">' + escapeAttr(g ? _guestDisplayName(g) : 'Code not found' + (r.name ? ' (' + r.name + ')' : '')) + '</td>' +
+      '<td style="padding:.3rem .5rem;">' + escapeAttr(arr || '—') + '</td><td style="padding:.3rem .5rem;">' + escapeAttr(dep || '—') + '</td></tr>';
+  }).join('');
+  box.innerHTML = '<p style="font-size:.8rem;margin-bottom:.5rem;"><strong>' + _travelImportRows.length + ' rows</strong>' +
+    (missing ? ' · <strong style="color:var(--wine);">' + missing + ' code' + (missing === 1 ? '' : 's') + ' not found (skipped)</strong>' : '') + '</p>' +
+    '<div style="max-height:320px;overflow:auto;border:1px solid rgba(0,0,0,.08);border-radius:2px;"><table style="width:100%;border-collapse:collapse;font-size:.74rem;">' +
+    '<thead><tr style="background:var(--gold-pale);text-align:left;"><th style="padding:.35rem .5rem;">Code</th><th style="padding:.35rem .5rem;">Guest</th><th style="padding:.35rem .5rem;">Lands in Nairobi</th><th style="padding:.35rem .5rem;">Leaves Nairobi</th></tr></thead><tbody>' +
+    rows + '</tbody></table></div>';
+  actions.classList.remove('hidden');
+}
+function clearTravelImport() { _travelImportRows = []; renderTravelImportPreview(); document.getElementById('travel-import-results').innerHTML = ''; }
+function importTravelRows() {
+  var btn = document.getElementById('travel-import-btn'), res = document.getElementById('travel-import-results');
+  var todo = _travelImportRows.map(function(r) { return { r: r, g: _travelImportGuest(r.code) }; }).filter(function(x) { return x.g && Object.keys(x.r.travel).length; });
+  if (!todo.length) { res.innerHTML = '<div class="upload-results upload-error">Nothing to save — no matching codes with travel details.</div>'; return; }
+  btn.disabled = true;
+  var i = 0, ok = 0, failed = [];
+  function next() {
+    if (i >= todo.length) {
+      btn.disabled = false; btn.textContent = 'Save travel details';
+      res.innerHTML = '<div class="upload-results' + (failed.length ? ' upload-error' : '') + '" style="margin-top:1rem;font-size:.82rem;line-height:1.6;">' +
+        ok + ' guest' + (ok === 1 ? '' : 's') + ' updated' + (failed.length ? '<br><strong>Not saved:</strong><br>' + failed.map(escapeAttr).join('<br>') : '') + '</div>';
+      loadGuests({ silent: true });
+      return;
+    }
+    var x = todo[i++];
+    btn.textContent = 'Saving ' + i + ' of ' + todo.length + '…';
+    google.script.run
+      .withSuccessHandler(function(out) { if (out && out.travel) Object.assign(x.g, out.travel); ok++; next(); })
+      .withFailureHandler(function(e) { failed.push(_guestDisplayName(x.g) + ' — ' + ((e && e.message) || 'error')); next(); })
+      .updateTravel({ guestId: x.g.id, travel: x.r.travel });
   }
   next();
 }
