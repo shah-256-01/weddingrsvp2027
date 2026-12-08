@@ -928,6 +928,8 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
           <div class="tv-toolbar__actions">
             <button class="btn btn-ghost btn-sm" onclick="exportTravelCSV('hotel')">&#8595; Hotel list</button>
             <button class="btn btn-ghost btn-sm" onclick="exportTravelCSV('all')">&#8595; Everything</button>
+            <button class="btn btn-ghost btn-sm" onclick="exportTravelCSV('all','Bride’s side')" title="Travel and hotel details for everyone on the bride’s side">&#8595; Bride’s side</button>
+            <button class="btn btn-ghost btn-sm" onclick="exportTravelCSV('all','Groom’s side')" title="Travel and hotel details for everyone on the groom’s side">&#8595; Groom’s side</button>
           </div>
         </div>
         <div id="travel-list"></div>
@@ -6091,14 +6093,25 @@ function saveTravelForm() {
     })
     .updateTravel({ guestId: g.id, travel: t });
 }
-function exportTravelCSV(kind) {
-  var list = _travelGuests();
+// side: export that whole side ('Bride’s side' / 'Groom’s side'), whatever
+// the filters above say; otherwise the list follows the current filters.
+function exportTravelCSV(kind, side) {
+  var list = side
+    ? allGuests.filter(function(g) { return (_isOverseasGuest(g) || _hasTravel(g)) && !_travelCantCome(g) && _sideOf(g) === side; })
+    : _travelGuests();
   if (kind === 'hotel') list = list.filter(function(g) { return _tv(g, 'hotel') === 'Yes'; });
   if (kind === 'transfers') list = list.filter(function(g) { var t = _tv(g, 'transfer'); return t && t !== 'No'; });
   if (!list.length) { showToast('Nothing to export.', 'info'); return; }
   var header = ['name', 'side', 'group', 'phone', 'people', 'rooms', 'check_in', 'check_out', 'nights_covered', 'extra_nights_guest_pays', 'extra_person_nights', 'extra_night_dates', 'arrival_date', 'arrival_time', 'arrival_flight',
     'departure_date', 'departure_time', 'departure_flight', 'transfer', 'hotel', 'notes'];
-  _downloadCSV('travel-' + kind + '.csv', header, list.map(function(g) {
+  // Soonest arrival first (guests with no flight yet at the end), then by name.
+  list = list.slice().sort(function(a, b) {
+    var x = _tv(a, 'arr_date') || '9999', y = _tv(b, 'arr_date') || '9999';
+    return x < y ? -1 : x > y ? 1 : _guestDisplayName(a).localeCompare(_guestDisplayName(b));
+  });
+  var sideNow = side || ((document.getElementById('travel-side') || {}).value || '');
+  var tag = sideNow ? '-' + (sideNow.indexOf('Bride') === 0 ? 'brides' : 'grooms') + '-side' : '';
+  _downloadCSV('travel-' + kind + tag + '.csv', header, list.map(function(g) {
     return [_guestDisplayName(g), _sideOf(g), guestGroup(g), sanitiseValue(g.phone) || '', _travelPeople(g), _tv(g, 'rooms'),
       _tv(g, 'checkin') || (_tv(g, 'hotel') === 'Yes' ? TRAVEL_STD_IN : ''), _tv(g, 'checkout') || (_tv(g, 'hotel') === 'Yes' ? TRAVEL_STD_OUT : ''),
       _guestStay(g) ? _guestStay(g).covered.length : '', _guestStay(g) ? _guestStay(g).extra.length : '', _guestStay(g) ? _guestStay(g).extra.length * _travelPeople(g) : '', _guestStay(g) ? _guestStay(g).extra.join(' ') : '',
