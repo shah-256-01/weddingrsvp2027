@@ -353,6 +353,8 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
 .tv-chip{max-width:100%;overflow-wrap:anywhere;}
 .tv-row>*{min-width:0;}
 .tv-chip.car{background:rgba(40,70,120,.1);color:#2b4d7a;}
+.tv-chip.need{background:#2b4d7a;color:#fff;font-weight:600;}
+.tv-chip.notneed{background:transparent;border:1px dashed rgba(0,0,0,.28);color:var(--muted);}
 .tv-dash{color:#cfc6bc;}
 @media (max-width:760px){
   .tv-head{display:none;}
@@ -5925,14 +5927,25 @@ function renderTravelTab() {
   _renderTravelSchedule(list);
   travelView(_ssGet('wa:travelView') || 'guests');
 }
+// Airport transfer for one leg: 'need' (asked for), 'no' (said not needed,
+// or only wants the other leg), '' (not asked yet).
+function _tvLegState(g, which) {
+  var tr = _tv(g, 'transfer');
+  if (!tr) return '';
+  return (tr === 'Both' || tr === (which === 'arr' ? 'Arrival' : 'Departure')) ? 'need' : 'no';
+}
+function _tvLegChip(g, which) {
+  var st = _tvLegState(g, which), w = which === 'arr' ? 'pickup' : 'drop-off';
+  if (st === 'need') return '<span class="tv-chip need">🚗 ' + (which === 'arr' ? 'Pickup' : 'Drop-off') + ' needed</span>';
+  if (st === 'no') return '<span class="tv-chip notneed">✕ No ' + w + ' needed</span>';
+  return '<span class="tv-chip unk">' + (which === 'arr' ? 'Pickup' : 'Drop-off') + ': not asked</span>';
+}
 function _tvFlightCell(g, which) {
   var d = _tv(g, which + '_date'), t = _tv(g, which + '_time'), f = _tv(g, which + '_flight');
-  var tr = _tv(g, 'transfer');
-  var car = which === 'arr' ? (tr === 'Both' || tr === 'Arrival') : (tr === 'Both' || tr === 'Departure');
-  if (!d && !f) return '<span class="tv-dash">—</span>' + (car ? '<div class="tv-line"><span class="tv-chip car">🚗 ' + (which === 'arr' ? 'pickup' : 'drop-off') + ' wanted</span></div>' : '');
+  var chip = '<div style="margin-top:.25rem;">' + _tvLegChip(g, which) + '</div>';
+  if (!d && !f) return '<span class="tv-dash">—</span>' + chip;
   return '<div class="tv-line"><b>' + escapeAttr(_fmtDay(d) || 'Date?') + '</b>' + (t ? ' · ' + escapeAttr(t) : '') + '</div>' +
-    (f ? '<div class="tv-sub">✈ ' + escapeAttr(f) + '</div>' : '') +
-    (car ? '<div style="margin-top:.25rem;"><span class="tv-chip car">🚗 ' + (which === 'arr' ? 'pickup' : 'drop-off') + '</span></div>' : '');
+    (f ? '<div class="tv-sub">✈ ' + escapeAttr(f) + '</div>' : '') + chip;
 }
 function _travelRowHtml(g) {
   var coming = _travelReplyComing(g);
@@ -5944,7 +5957,7 @@ function _travelRowHtml(g) {
     hotelCell = '<span class="tv-chip yes">✓ Hotel</span><span class="tv-chip no">' + escapeAttr(rooms) + ' room' + (rooms === '1' ? '' : 's') + ' · ' + _travelPeople(g) + ' people</span>' +
       (stay && !stay.bad ? '<div class="tv-line">' + escapeAttr(_fmtDay(stay.cin) + ' → ' + _fmtDay(stay.cout)) + ' <span class="tv-sub" style="display:inline;">· ' + _nightsLabel(stay.covered.concat(stay.extra)) + '</span></div>' : '') +
       (stay && stay.extra.length ? '<div style="margin-top:.2rem;"><span class="tv-chip pay">+' + _nightsLabel(stay.extra) + ' guest pays (' + escapeAttr(stay.extra.map(_fmtDay).join(', ')) + ')</span></div>' : '');
-  } else if (h === 'No') hotelCell = '<span class="tv-chip no">No hotel</span>';
+  } else if (h === 'No') hotelCell = '<span class="tv-chip notneed">✕ No hotel needed</span>';
   else hotelCell = '<span class="tv-chip unk">Hotel: not answered</span>';
   if (_tv(g, 'notes')) hotelCell += '<div class="tv-sub">📝 ' + escapeAttr(_tv(g, 'notes')) + '</div>';
   var noFlights = !_tv(g, 'arr_date') && !_tv(g, 'arr_flight') && !_tv(g, 'dep_date') && !_tv(g, 'dep_flight') && !(_tv(g, 'transfer') && _tv(g, 'transfer') !== 'No');
@@ -5974,7 +5987,7 @@ function _renderTravelSchedule(list) {
       html += '<div class="tv-fl" onclick="openTravelForm(\'' + escapeAttr(it.g.id) + '\')">' +
         '<div class="tv-fl__time">' + escapeAttr(it.time || '--:--') + '</div>' +
         '<div><div class="tv-fl__who">' + escapeAttr(_guestDisplayName(it.g)) + '</div><div class="tv-fl__meta">' + escapeAttr([it.flight, _travelPeople(it.g) + ' people', _sideOf(it.g)].filter(Boolean).join(' · ')) + '</div></div>' +
-        '<div>' + (it.car ? '<span class="tv-chip car">🚗 ' + (kind === 'arr' ? 'Pickup' : 'Drop-off') + '</span>' : '') + '</div></div>';
+        '<div>' + _tvLegChip(it.g, kind) + '</div></div>';
     });
     return html;
   };
