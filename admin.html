@@ -924,13 +924,15 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
     </div>
 
     <div class="admin-card tv-downloads">
-      <div class="tv-downloads__title">&#11015; Download spreadsheets <span>guests who said yes · Hotel list, Everything and Pickups follow the filters above</span></div>
+      <div class="tv-downloads__title">&#11015; Download spreadsheets <span>guests who said yes · pick a side in the filter above for just that side</span></div>
       <div class="tv-downloads__btns">
-        <button class="btn btn-secondary btn-sm" onclick="exportTravelCSV('all','Bride’s side')">Bride’s side</button>
-        <button class="btn btn-secondary btn-sm" onclick="exportTravelCSV('all','Groom’s side')">Groom’s side</button>
-        <button class="btn btn-secondary btn-sm" onclick="exportTravelCSV('hotel')">Hotel list</button>
-        <button class="btn btn-secondary btn-sm" onclick="exportTravelCSV('all')">Everything</button>
-        <button class="btn btn-secondary btn-sm" onclick="exportDriverSchedule()">Airport pickups &amp; drop-offs</button>
+        <button class="btn btn-primary btn-sm" onclick="exportDriverSchedule()" title="Only trips where a pickup or drop-off is needed or not answered yet">&#128663; Airport pickups &amp; drop-offs</button>
+        <button class="btn btn-primary btn-sm" onclick="exportHotelCSV()" title="Only guests who need the hotel or haven't answered yet">&#127976; Hotel</button>
+      </div>
+      <div class="tv-downloads__btns" style="margin-top:.5rem;">
+        <button class="btn btn-ghost btn-sm" onclick="exportTravelCSV('all')">Everything</button>
+        <button class="btn btn-ghost btn-sm" onclick="exportTravelCSV('all','Bride’s side')">Everything · bride’s side</button>
+        <button class="btn btn-ghost btn-sm" onclick="exportTravelCSV('all','Groom’s side')">Everything · groom’s side</button>
       </div>
     </div>
 
@@ -6158,19 +6160,46 @@ function exportDriverSchedule() {
     var tr = _tv(g, 'transfer'), h = _tv(g, 'hotel');
     var stay = h === 'Yes' ? 'Glam Hotel, Nairobi' : h === 'No' ? 'Own arrangements' : 'Not answered';
     [['arr', 'Pickup from airport', 'Arrival'], ['dep', 'Drop-off at airport', 'Departure']].forEach(function(leg) {
-      var d = _tv(g, leg[0] + '_date'); if (!d) return;
-      var asked = tr === 'Both' || tr === leg[2] ? 'Yes' : !tr ? 'Not asked yet' : 'No';
-      if (asked === 'No') return;
-      rows.push([d, _fmtDay(d), _tv(g, leg[0] + '_time'), leg[1], _tv(g, leg[0] + '_flight'), _guestDisplayName(g),
+      var asked = tr === 'Both' || tr === leg[2] ? 'Needed' : !tr ? 'Not answered yet' : 'No';
+      if (asked === 'No') return;   // they said they don't need this one
+      var d = _tv(g, leg[0] + '_date');
+      rows.push([d, d ? _fmtDay(d) : 'Flight not known yet', _tv(g, leg[0] + '_time'), leg[1], _tv(g, leg[0] + '_flight'), _guestDisplayName(g),
         sanitiseValue(g.phone) || '', _travelPeople(g), stay, asked, _sideOf(g), _tv(g, 'notes')]);
     });
   });
-  if (!rows.length) { showToast('No flight details yet for these guests.', 'info'); return; }
-  rows.sort(function(a, b) { return (a[0] + ' ' + (a[2] || '99:99')).localeCompare(b[0] + ' ' + (b[2] || '99:99')); });
+  if (!rows.length) { showToast('Nobody here needs a pickup or drop-off.', 'info'); return; }
+  // In time order; trips with no flight date yet go to the end.
+  rows.sort(function(a, b) { return ((a[0] || '9999') + ' ' + (a[2] || '99:99')).localeCompare((b[0] || '9999') + ' ' + (b[2] || '99:99')) || a[5].localeCompare(b[5]); });
   var sideNow = (document.getElementById('travel-side') || {}).value || '';
   var tag = sideNow ? '-' + (sideNow.indexOf('Bride') === 0 ? 'brides' : 'grooms') + '-side' : '';
   _downloadCSV('airport-pickups-dropoffs' + tag + '.csv',
-    ['date', 'day', 'time', 'what', 'flight', 'guest', 'phone', 'people', 'staying_at', 'transfer_requested', 'side', 'notes'], rows);
+    ['date', 'day', 'time', 'what', 'flight', 'guest', 'phone', 'people', 'staying_at', 'transfer', 'side', 'notes'], rows);
+}
+
+// Hotel only: guests who need the Glam Hotel or haven't said yet (not those
+// who said no), with rooms, dates, nights and who pays the extra nights.
+// Follows the filters above.
+function exportHotelCSV() {
+  var list = _travelGuests().filter(function(g) { return _tv(g, 'hotel') !== 'No'; });
+  if (!list.length) { showToast('Nobody here needs the hotel.', 'info'); return; }
+  list = list.slice().sort(function(a, b) {
+    var x = _tv(a, 'hotel') === 'Yes' ? (_tv(a, 'checkin') || TRAVEL_STD_IN) : '9999', y = _tv(b, 'hotel') === 'Yes' ? (_tv(b, 'checkin') || TRAVEL_STD_IN) : '9999';
+    return x < y ? -1 : x > y ? 1 : _guestDisplayName(a).localeCompare(_guestDisplayName(b));
+  });
+  var sideNow = (document.getElementById('travel-side') || {}).value || '';
+  var tag = sideNow ? '-' + (sideNow.indexOf('Bride') === 0 ? 'brides' : 'grooms') + '-side' : '';
+  _downloadCSV('hotel-glam' + tag + '.csv',
+    ['guest', 'side', 'group', 'phone', 'needs_hotel', 'rooms', 'people', 'check_in', 'check_out', 'total_nights', 'nights_covered_25_30_dec',
+     'extra_nights', 'extra_paid_by', 'extra_person_nights', 'extra_night_dates', 'notes'],
+    list.map(function(g) {
+      var yes = _tv(g, 'hotel') === 'Yes', st = yes ? _guestStay(g) : null, ok = st && !st.bad;
+      return [_guestDisplayName(g), _sideOf(g), guestGroup(g), sanitiseValue(g.phone) || '', yes ? 'Yes' : 'Not answered yet',
+        yes ? _tv(g, 'rooms') : '', yes ? _travelPeople(g) : '',
+        yes ? (_tv(g, 'checkin') || TRAVEL_STD_IN) : '', yes ? (_tv(g, 'checkout') || TRAVEL_STD_OUT) : '',
+        ok ? st.covered.length + st.extra.length : '', ok ? st.covered.length : '', ok ? st.extra.length : '',
+        ok && st.extra.length ? (_weCoverExtra(g) ? 'Us' : 'Guest') : '',
+        ok ? st.extra.length * _travelPeople(g) : '', ok ? st.extra.map(_fmtDay).join(', ') : '', _tv(g, 'notes')];
+    }));
 }
 
 // side: export that whole side ('Bride’s side' / 'Groom’s side'), whatever
