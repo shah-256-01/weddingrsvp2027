@@ -6593,7 +6593,9 @@ function buildMessage(template, guest, deadline) {
     .replace(/\{\{deadline\}\}/g, deadline || '')
     .replace(/\{\{events\}\}/g, function() { return _guestEventsText(guest); })
     // No group links for their events: drop the placeholder and its blank line.
-    .replace(/\{\{groups\}\}(\n\n)?/g, function(m, gap) { var t = _guestGroupsText(guest); return t ? t + (gap || '') : ''; });
+    .replace(/\{\{groups\}\}(\n\n)?/g, function(m, gap) { var t = _guestGroupsText(guest); return t ? t + (gap || '') : ''; })
+    // We pay groom's family's extra hotel nights, so don't tell them it's at their cost.
+    .replace(/ ?\(Any extra nights are at your own cost\.\)/g, function(m) { return _weCoverExtra(guest) ? '' : m; });
 }
 
 // ── Event details message ──
