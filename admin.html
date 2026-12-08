@@ -6824,6 +6824,10 @@ function _applyPendingMarks() {
   });
 }
 var _markFlushTimer = null, _markFlushing = false;
+// Kinds the deployed Apps Script doesn't know yet (Code.gs not updated).
+// Their marks stay queued on this phone (and show as sent here) and are
+// saved by themselves on a later visit once Code.gs is redeployed.
+var _markKindsWaiting = {};
 function _scheduleMarkFlush(ms) {
   clearTimeout(_markFlushTimer);
   _markFlushTimer = setTimeout(_flushInviteMarks, ms);
@@ -6832,7 +6836,7 @@ function _flushInviteMarks() {
   if (_markFlushing) return;
   if (document.visibilityState === 'hidden') return;   // wait until we're back from WhatsApp
   if (!sessionStorage.getItem(ADMIN_PIN_KEY) && !_rememberedPin()) return;
-  var m = _readPendingMarks()[0];
+  var m = _readPendingMarks().filter(function(x) { return !_markKindsWaiting[x.kind || 'invite']; })[0];
   if (!m) return;
   _markFlushing = true;
   var same = function(x) { return x.id === m.id && x.clear === m.clear && (x.kind || 'invite') === (m.kind || 'invite'); };
@@ -6852,11 +6856,13 @@ function _flushInviteMarks() {
     .withFailureHandler(function(err) {
       _markFlushing = false;
       if ((isRem || isDet || isTrv) && /unknown action/i.test(String(err && err.message))) {
-        // Apps Script not updated yet: the reminder stays recorded on this
-        // device only (see _remindedLocal) — say so once.
-        _writePendingMarks(_readPendingMarks().filter(function(x) { return !same(x); }));
+        // Apps Script not updated yet. Reminders are kept on this device by
+        // _remindedLocal; details and travel marks stay in the queue (so they
+        // still show as sent here) and are saved once Code.gs is redeployed.
+        if (isRem) _writePendingMarks(_readPendingMarks().filter(function(x) { return !same(x); }));
+        else _markKindsWaiting[m.kind] = true;
         if (!_ssGet('wa:remOldServer')) { _ssSet('wa:remOldServer', '1');
-          showToast((isTrv ? 'Travel messages sent are' : isDet ? 'Event details sent are' : 'Reminders are') + ' only remembered on this phone until Apps Script is updated (paste the latest Code.gs and redeploy).', 'info', 9000); }
+          showToast((isTrv ? 'Travel messages sent are' : isDet ? 'Event details sent are' : 'Reminders are') + ' only remembered on this phone until Apps Script is updated (paste the latest Code.gs and redeploy). They’ll be saved for everyone after that.', 'info', 9000); }
         _flushInviteMarks();
         return;
       }
@@ -7494,7 +7500,8 @@ function _msgxRenderSend() {
         '<button type="button" onclick="msgxSkip()">Skip for now</button>' +
         '<button type="button" onclick="msgxCopy()">Copy message</button>' +
       '</div>' +
-      ((msgMode === 'details' || msgMode === 'travel') ? (detAt ? '<button type="button" class="msgx-undo" onclick="msgxUndoSent()">Mark as not sent</button>' : '')
+      ((msgMode === 'details' || msgMode === 'travel') ? (detAt ? '<button type="button" class="msgx-undo" onclick="msgxUndoSent()">Mark as not sent</button>'
+          : '<button type="button" class="msgx-undo" onclick="msgxMarkSentOnly()">Already sent it another way? Mark as sent</button>')
         : (!chase && sentAt ? '<button type="button" class="msgx-undo" onclick="msgxUndoSent()">Mark as not sent</button>' : ''));
   } else {
     actions =
@@ -7564,6 +7571,18 @@ function msgxSent() {
     _msgx.editing = false;
     _msgxRenderSend();
   }, 50);
+}
+
+// Record a details/travel message as sent without opening WhatsApp (it was
+// sent earlier, or by someone else).
+function msgxMarkSentOnly() {
+  var g = _msgxFind(_msgx.current);
+  if (!g || (msgMode !== 'details' && msgMode !== 'travel')) return;
+  var f = msgMode === 'travel' ? 'travel_msg_sent_at' : 'details_sent_at';
+  g[f] = new Date().toISOString();
+  queueInviteMark(g.id, false, msgMode);
+  _msgx.sent = true;
+  _msgxRenderSend();
 }
 
 function msgxUndoSent() {
