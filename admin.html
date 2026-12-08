@@ -6624,6 +6624,8 @@ function _eventInfoForGuest(g, id) {
     // An exact Google Maps link in the Events tab (map / map_brides / map_grooms) wins over a search.
     map: (function() { var m = pick('map'); var v = pick('venue'); return /^https?:\/\//i.test(m) ? m : (v && v !== 'TBC' ? _mapLink(v) : ''); })(),
     departFrom: xs.departFrom || '', departMap: xs.departFrom ? _mapLink(xs.departFrom) : '',
+    // A place named in the details (e.g. the brunch at V.O.C.) gets its own pin.
+    noteMap: _notePin(pick('details', xs.note)),
     // WhatsApp group invite link; an Events-tab group / group_brides / group_grooms column wins.
     group: (function() { var v = pick('group', xs.group || x.group); return /^https:\/\/chat\.whatsapp\.com\//i.test(v) ? v : ''; })() };
 }
@@ -6636,7 +6638,12 @@ var VENUE_MAP_URLS = [
   [/sarit cent(re|er)/i, 'https://maps.app.goo.gl/GDZd6aCvJT3nrs4S8'],
   [/oshwal cent(re|er)/i, 'https://maps.app.goo.gl/PTiLgNxfTct5gvRJ8'],
   [/thika gymkhana/i, 'https://maps.app.goo.gl/e6zz8eYC9xCjuxFz5'],
+  [/v\.?o\.?c\b|mahajanwadi/i, 'https://maps.app.goo.gl/DXQTQaD2EVBYPQKg8'],
 ];
+function _notePin(note) {
+  for (var i = 0; i < VENUE_MAP_URLS.length; i++) if (VENUE_MAP_URLS[i][0].test(note || '')) return VENUE_MAP_URLS[i][1];
+  return '';
+}
 function _mapLink(place) {
   for (var i = 0; i < VENUE_MAP_URLS.length; i++) if (VENUE_MAP_URLS[i][0].test(place)) return VENUE_MAP_URLS[i][1];
   return 'https://maps.google.com/?q=' + encodeURIComponent(place).replace(/%20/g, '+').replace(/%2C/gi, ',');
@@ -6655,6 +6662,7 @@ function _guestEventsText(g) {
       e.depart ? '🚌 Jaan departs ' + e.depart + (e.ownTransport ? '. ' + e.ownTransport : '') : '',
       e.departMap ? '🗺 ' + e.departFrom.split(',')[0] + ': ' + e.departMap : '',
       e.note ? '✨ ' + e.note : '',
+      e.noteMap ? '🗺 ' + e.noteMap : '',
       e.venue ? '📍 ' + e.venue : '',
       e.map ? '🗺 ' + e.map : '',
       e.dress ? '👗 Dress code: ' + e.dress : '',

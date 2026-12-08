@@ -1065,7 +1065,9 @@ function eventDetails(id) {
     time: sideTime || xs.time || evt.time, departTime: xs.departTime || '', departFrom: xs.departFrom || '', ownTransport: xs.ownTransport || '',
     // An exact Google Maps link in the Events tab (map / map_brides / map_grooms) wins over a search.
     mapUrl: (function() { var m = pick('map', ''); var v = pick('venue', evt.venue); return /^https?:\/\//i.test(m) ? m : (v && v !== 'TBC' ? _mapsUrl(v) : ''); })(),
-    departMap: xs.departFrom ? _mapsUrl(xs.departFrom) : '' });
+    departMap: xs.departFrom ? _mapsUrl(xs.departFrom) : '',
+    // A place named in the details (e.g. the brunch at V.O.C.) gets its own pin.
+    noteMap: _notePin(pick('details', xs.note)) });
 }
 // Exact pins for venues a name search can miss (matched on the venue text).
 // An Events-tab map column still wins.
@@ -1076,7 +1078,12 @@ var VENUE_MAP_URLS = [
   [/sarit cent(re|er)/i, 'https://maps.app.goo.gl/GDZd6aCvJT3nrs4S8'],
   [/oshwal cent(re|er)/i, 'https://maps.app.goo.gl/PTiLgNxfTct5gvRJ8'],
   [/thika gymkhana/i, 'https://maps.app.goo.gl/e6zz8eYC9xCjuxFz5'],
+  [/v\.?o\.?c\b|mahajanwadi/i, 'https://maps.app.goo.gl/DXQTQaD2EVBYPQKg8'],
 ];
+function _notePin(note) {
+  for (var i = 0; i < VENUE_MAP_URLS.length; i++) if (VENUE_MAP_URLS[i][0].test(note || '')) return VENUE_MAP_URLS[i][1];
+  return '';
+}
 function _mapsUrl(venue) {
   for (var i = 0; i < VENUE_MAP_URLS.length; i++) if (VENUE_MAP_URLS[i][0].test(venue)) return VENUE_MAP_URLS[i][1];
   return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(venue);
@@ -1110,7 +1117,7 @@ function renderItinerary(items, declined) {
         (e.departTime ? row('🚌', 'Jaan departs', '<strong>' + escapeHtml(e.departTime) + '</strong> from ' + escapeHtml(e.departFrom) +
           ' <a class="it-link" href="' + escapeAttr(e.departMap) + '" target="_blank" rel="noopener">Map&nbsp;↗</a>' +
           (e.ownTransport ? '<div class="it-note">🚗 ' + escapeHtml(e.ownTransport) + '</div>' : '')) : '') +
-        (e.note ? row('✨', 'Details', escapeHtml(e.note)) : '') +
+        (e.note ? row('✨', 'Details', escapeHtml(e.note) + (e.noteMap ? ' <a class="it-link" href="' + escapeAttr(e.noteMap) + '" target="_blank" rel="noopener">Map&nbsp;↗</a>' : '')) : '') +
         row('📍', 'Where', escapeHtml(e.venue || 'TBC') + (e.mapUrl ? ' <a class="it-link" href="' + escapeAttr(e.mapUrl) + '" target="_blank" rel="noopener">Map&nbsp;↗</a>' : '')) +
         row('👗', 'Dress code', e.dress ? '<strong>' + escapeHtml(e.dress) + '</strong>' : '') +
         row('👥', 'Coming', who) +
