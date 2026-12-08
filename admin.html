@@ -912,10 +912,9 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
       </select>
       <select id="travel-rel" onchange="renderTravelTab()"><option value="">All relationships</option></select>
       <select id="travel-group" onchange="renderTravelTab()"><option value="">All groups</option></select>
-      <select id="travel-rsvp" onchange="renderTravelTab()">
-        <option value="">Any RSVP</option>
-        <option value="coming">Coming</option>
-        <option value="waiting">Not replied yet</option>
+      <select id="travel-rsvp" onchange="renderTravelTab()" title="Travel only lists guests who said yes">
+        <option value="">Said yes</option>
+        <option value="waiting">Not replied yet (to chase)</option>
       </select>
     </div>
 
@@ -5855,11 +5854,15 @@ function _travelGuests(includeCantCome) {
   var side = v('travel-side'), rel = v('travel-rel'), grp = v('travel-group'), rsvp = v('travel-rsvp');
   return allGuests.filter(function(g) {
     if (!_isOverseasGuest(g) && !_hasTravel(g)) return false;
-    if (!includeCantCome && _travelCantCome(g)) return false;
+    // Only guests who said yes to at least one event (or, on request, those
+    // who haven't replied yet). includeCantCome adds the ones who said no to
+    // everything, for the "cancel travel" check.
+    var c = _travelReplyComing(g);
+    if (rsvp === 'waiting') { if (c !== null) return false; }
+    else if (!(c > 0) && !(includeCantCome && c === 0)) return false;
     if (side && _sideOf(g) !== side) return false;
     if (rel && canonRel(g.relationship || '') !== rel) return false;
     if (grp && (grp === '__none__' ? !!guestGroup(g) : guestGroup(g) !== grp)) return false;
-    if (rsvp) { var c = _travelReplyComing(g); if (rsvp === 'coming' ? !(c > 0) : c !== null) return false; }
     if (q && ([g.first_name, g.last_name, g.phone, guestGroup(g)].join(' ').toLowerCase().indexOf(q) < 0)) return false;
     return true;
   });
@@ -6146,7 +6149,7 @@ function exportDriverSchedule() {
 // the filters above say; otherwise the list follows the current filters.
 function exportTravelCSV(kind, side) {
   var list = side
-    ? allGuests.filter(function(g) { return (_isOverseasGuest(g) || _hasTravel(g)) && !_travelCantCome(g) && _sideOf(g) === side; })
+    ? allGuests.filter(function(g) { return (_isOverseasGuest(g) || _hasTravel(g)) && _travelReplyComing(g) > 0 && _sideOf(g) === side; })
     : _travelGuests();
   if (kind === 'hotel') list = list.filter(function(g) { return _tv(g, 'hotel') === 'Yes'; });
   if (kind === 'transfers') list = list.filter(function(g) { var t = _tv(g, 'transfer'); return t && t !== 'No'; });
