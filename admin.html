@@ -5815,7 +5815,9 @@ function _stayNights(checkin, checkout) {
 }
 function _guestStay(g) { return _tv(g, 'hotel') === 'Yes' ? _stayNights(_tv(g, 'checkin'), _tv(g, 'checkout')) : null; }
 // Extra hotel nights (outside 25–30 Dec): we pay for Groom's Family, the guest pays for everyone else.
-function _weCoverExtra(g) { return canonRel((g && g.relationship) || '') === 'Groom’s Family'; }
+function _defaultWeCover(g) { return canonRel((g && g.relationship) || '') === 'Groom’s Family'; }
+// A per-guest choice on the Hotel & travel form ('Us' / 'Guest') overrides the usual rule.
+function _weCoverExtra(g) { var o = _tv(g || {}, 'extra_pay'); return o === 'Us' ? true : o === 'Guest' ? false : _defaultWeCover(g); }
 // Guests whose extra nights they pay for themselves / that we pay for.
 function _extraGuestPays(g) { var st = _guestStay(g); return !!(st && st.extra.length && !_weCoverExtra(g)); }
 function _extraWePay(g) { var st = _guestStay(g); return !!(st && st.extra.length && _weCoverExtra(g)); }
@@ -6050,6 +6052,8 @@ function openTravelForm(guestId) {
       '<label class="tf-match"><input type="checkbox" id="tf-match" onchange="_tfMatch()"' +
         (_tv(g, 'arr_date') && _tv(g, 'checkin') === _tv(g, 'arr_date') && (!_tv(g, 'dep_date') || _tv(g, 'checkout') === _tv(g, 'dep_date')) ? ' checked' : '') + '/>' +
         '<span>Match hotel dates to flights<small>Check in on the arrival date and check out on the departure date (updates as you change the flights)</small></span></label>' +
+      '<label>Extra nights (outside 25–30 Dec) paid by</label>' +
+        opt('extrapay', [['', 'Usual (' + (_defaultWeCover(g) ? 'we pay · groom’s family' : 'guest pays') + ')'], ['Us', 'We pay'], ['Guest', 'Guest pays']], _tv(g, 'extra_pay')) +
       '<div id="tf-stay" class="tf-stay"></div>' +
       '</section><section>' +
       '<h4>Flights</h4>' +
@@ -6098,12 +6102,16 @@ function _tfStay() {
   var st = _stayNights(v('tf-checkin'), v('tf-checkout'));
   var gg = allGuests.find(function(x) { return x.id === _travelEditId; }) || {};
   var people = Number(v('tf-people')) || _invitePeople(gg) || 1;
+  // Who pays the extra nights: the choice on the form, else the usual rule.
+  var payOn = document.querySelector('.tf-opts[data-name="extrapay"] button.on');
+  var payV = payOn ? payOn.getAttribute('data-v') : '';
+  var weUs = payV === 'Us' ? true : payV === 'Guest' ? false : _defaultWeCover(gg);
   var html;
   if (st.bad) html = '<strong style="color:var(--red);">Check-out must be after check-in.</strong>';
   else {
     html = '<div><strong>' + _fmtDay(st.cin) + ' → ' + _fmtDay(st.cout) + '</strong> · ' + _nightsLabel(st.covered.concat(st.extra)) + '</div>' +
       '<div class="ok">✓ We cover ' + _nightsLabel(st.covered) + (st.covered.length < 5 ? ' (of the 5 from 25 → 30 Dec)' : ' (25 → 30 Dec)') + '</div>' +
-      (st.extra.length ? '<div class="' + (_weCoverExtra(gg) ? 'ok' : 'pay') + '">' + (_weCoverExtra(gg) ? 'We also pay for ' + _nightsLabel(st.extra) + ' extra (groom’s family)' : 'Guest pays ' + _nightsLabel(st.extra)) + ': ' + st.extra.map(_fmtDay).join(', ') +
+      (st.extra.length ? '<div class="' + (weUs ? 'ok' : 'pay') + '">' + (weUs ? 'We also pay for ' + _nightsLabel(st.extra) + ' extra' : 'Guest pays ' + _nightsLabel(st.extra)) + ': ' + st.extra.map(_fmtDay).join(', ') +
         ' · ' + (st.extra.length * people) + ' person-night' + (st.extra.length * people === 1 ? '' : 's') + ' (' + people + ' ' + (people === 1 ? 'person' : 'people') + ', breakfast included)</div>' : '');
     var arr = v('tf-arr_date'), dep = v('tf-dep_date');
     if ((document.getElementById('tf-match') || {}).checked) { arr = ''; dep = ''; }
@@ -6117,7 +6125,7 @@ function saveTravelForm() {
   if (!g) return;
   var pick = function(name) { var on = document.querySelector('.tf-opts[data-name="' + name + '"] button.on'); return on ? on.getAttribute('data-v') : ''; };
   var val = function(f) { var el = document.getElementById('tf-' + f); return el ? String(el.value || '').trim() : ''; };
-  var t = { travel_hotel: pick('hotel'), travel_transfer: pick('transfer') };
+  var t = { travel_hotel: pick('hotel'), travel_transfer: pick('transfer'), travel_extra_pay: pick('extrapay') };
   ['rooms', 'people', 'checkin', 'checkout', 'arr_date', 'arr_time', 'arr_flight', 'dep_date', 'dep_time', 'dep_flight', 'notes'].forEach(function(f) { t['travel_' + f] = val(f); });
   if (t.travel_hotel === 'Yes' && !t.travel_rooms) { document.getElementById('tf-error').textContent = 'How many rooms do they need?'; return; }
   var btn = document.getElementById('tf-save');
@@ -6126,6 +6134,10 @@ function saveTravelForm() {
     .withSuccessHandler(function(res) {
       var saved = (res && res.travel) || t;
       Object.keys(saved).forEach(function(k) { g[k] = saved[k]; });
+      if (t.travel_extra_pay && res && res.travel && !('travel_extra_pay' in res.travel)) {
+        g.travel_extra_pay = t.travel_extra_pay;
+        setTimeout(function() { showToast('“Who pays the extra nights” isn’t saved for everyone until Code.gs is updated and redeployed.', 'info', 9000); }, 400);
+      }
       closeViewModal();
       showToast('Travel details saved for ' + _guestDisplayName(g) + '.', 'success');
       if (document.getElementById('tab-travel').classList.contains('active')) renderTravelTab();

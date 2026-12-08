@@ -1521,12 +1521,15 @@ const TRAVEL_FIELDS = [
   'travel_arr_date', 'travel_arr_time', 'travel_arr_flight',
   'travel_dep_date', 'travel_dep_time', 'travel_dep_flight',
   'travel_transfer', 'travel_notes', 'travel_updated',
+  // Who pays for nights outside 25–30 Dec: '' = the usual rule, 'Us' or 'Guest'.
+  'travel_extra_pay',
 ];
 function _cleanTravel(field, v) {
   const s = String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim();
   switch (field) {
     case 'travel_hotel':    return /^(yes|no)$/i.test(s) ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : '';
     case 'travel_transfer': return ['Both', 'Arrival', 'Departure', 'No'].indexOf(s) > -1 ? s : '';
+    case 'travel_extra_pay': return ['Us', 'Guest'].indexOf(s) > -1 ? s : '';
     case 'travel_rooms':
     case 'travel_people':   return s === '' ? '' : String(Math.max(0, Math.min(50, Math.round(Number(s) || 0))));
     case 'travel_checkin': case 'travel_checkout': case 'travel_arr_date': case 'travel_dep_date':
