@@ -349,7 +349,9 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
 .tv-chip.yes{background:rgba(46,95,72,.13);color:var(--green);font-weight:600;}
 .tv-chip.no{background:rgba(0,0,0,.06);color:var(--muted);}
 .tv-chip.unk{background:rgba(184,146,74,.18);color:#7a5410;}
-.tv-chip.pay{background:rgba(139,32,32,.1);color:var(--red);font-weight:600;}
+.tv-chip.pay{background:rgba(139,32,32,.1);color:var(--red);font-weight:600;white-space:normal;}
+.tv-chip{max-width:100%;overflow-wrap:anywhere;}
+.tv-row>*{min-width:0;}
 .tv-chip.car{background:rgba(40,70,120,.1);color:#2b4d7a;}
 .tv-dash{color:#cfc6bc;}
 @media (max-width:760px){
