@@ -351,6 +351,7 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
 .tv-chip.unk{background:rgba(184,146,74,.18);color:#7a5410;}
 .tv-chip.pay{background:rgba(139,32,32,.1);color:var(--red);font-weight:600;white-space:normal;}
 .tv-chip{max-width:100%;overflow-wrap:anywhere;}
+.tv-chip.wrap{white-space:normal;}
 .tv-row>*{min-width:0;}
 .tv-chip.car{background:rgba(40,70,120,.1);color:#2b4d7a;}
 .tv-chip.need{background:#2b4d7a;color:#fff;font-weight:600;}
@@ -897,7 +898,7 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
         <div class="tv-hero__facts">
           <span><b>We cover</b> Fri 25 &rarr; Wed 30 Dec &middot; 5 nights</span>
           <span>Breakfast included</span>
-          <span>Nights outside that: <b>guest pays</b> (per person per night)</span>
+          <span>Nights outside that: <b>guest pays</b> (per person per night) &mdash; except <b>groom&rsquo;s family</b>, which we cover</span>
         </div>
       </div>
     </div>
@@ -1246,7 +1247,7 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
       <div class="help-body">
         <ul>
           <li>The <kbd>&#127976; Travel</kbd> tab lists every overseas guest (and anyone else you've recorded travel for).</li>
-          <li>Tap a guest to record what they told you: do they need the Glam Hotel, rooms, people staying, check-in/out if not the covered 25&ndash;30 December (any nights outside that are shown as <strong>guest pays</strong>), arrival and departure flights, and airport pickup / drop-off.</li>
+          <li>Tap a guest to record what they told you: do they need the Glam Hotel, rooms, people staying, check-in/out if not the covered 25&ndash;30 December (any nights outside that are shown as <strong>guest pays</strong> &mdash; or <strong>we pay</strong> for groom&rsquo;s family), arrival and departure flights, and airport pickup / drop-off.</li>
           <li>The cards at the top count invites and <strong>people</strong>: need the hotel (with total rooms), don't need it, not answered yet, airport pickups and drop-offs, and hotel guests with no flight yet. Tap a card to list those guests.</li>
           <li><strong>Arrivals &amp; departures</strong> (second tab) lists arrivals and departures side by side, by day and time, for planning drivers.</li>
           <li>In a guest's form, tick <strong>Match hotel dates to flights</strong> to check in on the arrival date and check out on the departure date; it keeps up as you change the flights, and shows the nights we cover and any the guest pays for.</li>
@@ -5798,6 +5799,11 @@ function _stayNights(checkin, checkout) {
   return out;
 }
 function _guestStay(g) { return _tv(g, 'hotel') === 'Yes' ? _stayNights(_tv(g, 'checkin'), _tv(g, 'checkout')) : null; }
+// Extra hotel nights (outside 25–30 Dec): we pay for Groom's Family, the guest pays for everyone else.
+function _weCoverExtra(g) { return canonRel((g && g.relationship) || '') === 'Groom’s Family'; }
+// Guests whose extra nights they pay for themselves / that we pay for.
+function _extraGuestPays(g) { var st = _guestStay(g); return !!(st && st.extra.length && !_weCoverExtra(g)); }
+function _extraWePay(g) { var st = _guestStay(g); return !!(st && st.extra.length && _weCoverExtra(g)); }
 function _nightsLabel(list) { return list.length + ' night' + (list.length === 1 ? '' : 's'); }
 var _travelFilter = '';
 function _tv(g, f) { return String(sanitiseValue(g['travel_' + f]) || '').trim(); }
@@ -5867,7 +5873,8 @@ function _travelMatches(g, f) {
   if (f === 'pickup') return t === 'Both' || t === 'Arrival';
   if (f === 'dropoff') return t === 'Both' || t === 'Departure';
   if (f === 'noflight') return h === 'Yes' && !_tv(g, 'arr_date');
-  if (f === 'extra') { var st = _guestStay(g); return !!(st && st.extra.length); }
+  if (f === 'extra') return _extraGuestPays(g);
+  if (f === 'extraus') return _extraWePay(g);
   return true;
 }
 function travelView(v) {
@@ -5892,9 +5899,10 @@ function renderTravelTab() {
   var list = _travelGuests();
   var sum = function(f) { return list.filter(function(g) { return _travelMatches(g, f); }); };
   var ppl = function(arr) { return arr.reduce(function(t, g) { return t + _travelPeople(g); }, 0); };
-  var hotel = sum('hotel'), pick = sum('pickup'), drop = sum('dropoff'), extra = sum('extra');
+  var hotel = sum('hotel'), pick = sum('pickup'), drop = sum('dropoff'), extra = sum('extra'), extraUs = sum('extraus');
   var rooms = hotel.reduce(function(t, g) { return t + (Number(_tv(g, 'rooms')) || 0); }, 0);
   var personNights = extra.reduce(function(t, g) { return t + _guestStay(g).extra.length * _travelPeople(g); }, 0);
+  var personNightsUs = extraUs.reduce(function(t, g) { return t + _guestStay(g).extra.length * _travelPeople(g); }, 0);
   var stat = function(f, n, label, cls) {
     return '<button type="button" class="tv-stat ' + (cls || '') + (n ? '' : ' zero') + (_travelFilter === f ? ' on' : '') + '" onclick="travelFilter(\'' + f + '\')"><b>' + n + '</b>' + label + '</button>';
   };
@@ -5910,10 +5918,11 @@ function renderTravelTab() {
         stat('unanswered', sum('unanswered').length, 'hotel not answered', 'warn') +
         stat('noflight', sum('noflight').length, 'hotel, no flight yet', 'warn') +
         stat('extra', extra.length, 'extra nights · ' + personNights + ' person-nights (guest pays)', 'bad') +
+        stat('extraus', extraUs.length, 'extra nights · ' + personNightsUs + ' person-nights (we pay · groom’s family)', '') +
         (cancel.length ? stat('cancel', cancel.length, 'can’t come — cancel travel', 'bad') : '') +
       '</div></div>';
   var titles = { '': 'Everyone', hotel: 'Need the hotel', nohotel: 'Don’t need the hotel', unanswered: 'Hotel not answered yet',
-    pickup: 'Airport pickups', dropoff: 'Airport drop-offs', noflight: 'Hotel, no flight details yet', extra: 'Extra nights — guest pays',
+    pickup: 'Airport pickups', dropoff: 'Airport drop-offs', noflight: 'Hotel, no flight details yet', extra: 'Extra nights — guest pays', extraus: 'Extra nights — we pay (groom’s family)',
     cancel: 'Can’t come — cancel travel' };
   var shown = (_travelFilter === 'cancel' ? cancel : list.filter(function(g) { return _travelMatches(g, _travelFilter); }))
     .sort(function(a, b) { return _guestDisplayName(a).localeCompare(_guestDisplayName(b)); });
@@ -5956,7 +5965,7 @@ function _travelRowHtml(g) {
     var rooms = _tv(g, 'rooms') || '?';
     hotelCell = '<span class="tv-chip yes">✓ Hotel</span><span class="tv-chip no">' + escapeAttr(rooms) + ' room' + (rooms === '1' ? '' : 's') + ' · ' + _travelPeople(g) + ' people</span>' +
       (stay && !stay.bad ? '<div class="tv-line">' + escapeAttr(_fmtDay(stay.cin) + ' → ' + _fmtDay(stay.cout)) + ' <span class="tv-sub" style="display:inline;">· ' + _nightsLabel(stay.covered.concat(stay.extra)) + '</span></div>' : '') +
-      (stay && stay.extra.length ? '<div style="margin-top:.2rem;"><span class="tv-chip pay">+' + _nightsLabel(stay.extra) + ' guest pays (' + escapeAttr(stay.extra.map(_fmtDay).join(', ')) + ')</span></div>' : '');
+      (stay && stay.extra.length ? '<div style="margin-top:.2rem;"><span class="tv-chip ' + (_weCoverExtra(g) ? 'yes wrap' : 'pay') + '">+' + _nightsLabel(stay.extra) + (_weCoverExtra(g) ? ' we pay' : ' guest pays') + ' (' + escapeAttr(stay.extra.map(_fmtDay).join(', ')) + ')</span></div>' : '');
   } else if (h === 'No') hotelCell = '<span class="tv-chip notneed">✕ No hotel needed</span>';
   else hotelCell = '<span class="tv-chip unk">Hotel: not answered</span>';
   if (_tv(g, 'notes')) hotelCell += '<div class="tv-sub">📝 ' + escapeAttr(_tv(g, 'notes')) + '</div>';
@@ -6075,7 +6084,7 @@ function _tfStay() {
   else {
     html = '<div><strong>' + _fmtDay(st.cin) + ' → ' + _fmtDay(st.cout) + '</strong> · ' + _nightsLabel(st.covered.concat(st.extra)) + '</div>' +
       '<div class="ok">✓ We cover ' + _nightsLabel(st.covered) + (st.covered.length < 5 ? ' (of the 5 from 25 → 30 Dec)' : ' (25 → 30 Dec)') + '</div>' +
-      (st.extra.length ? '<div class="pay">Guest pays ' + _nightsLabel(st.extra) + ': ' + st.extra.map(_fmtDay).join(', ') +
+      (st.extra.length ? '<div class="' + (_weCoverExtra(gg) ? 'ok' : 'pay') + '">' + (_weCoverExtra(gg) ? 'We also pay for ' + _nightsLabel(st.extra) + ' extra (groom’s family)' : 'Guest pays ' + _nightsLabel(st.extra)) + ': ' + st.extra.map(_fmtDay).join(', ') +
         ' · ' + (st.extra.length * people) + ' person-night' + (st.extra.length * people === 1 ? '' : 's') + ' (' + people + ' ' + (people === 1 ? 'person' : 'people') + ', breakfast included)</div>' : '');
     var arr = v('tf-arr_date'), dep = v('tf-dep_date');
     if ((document.getElementById('tf-match') || {}).checked) { arr = ''; dep = ''; }
@@ -6142,7 +6151,7 @@ function exportTravelCSV(kind, side) {
   if (kind === 'hotel') list = list.filter(function(g) { return _tv(g, 'hotel') === 'Yes'; });
   if (kind === 'transfers') list = list.filter(function(g) { var t = _tv(g, 'transfer'); return t && t !== 'No'; });
   if (!list.length) { showToast('Nothing to export.', 'info'); return; }
-  var header = ['name', 'side', 'group', 'phone', 'people', 'rooms', 'check_in', 'check_out', 'nights_covered', 'extra_nights_guest_pays', 'extra_person_nights', 'extra_night_dates', 'arrival_date', 'arrival_time', 'arrival_flight',
+  var header = ['name', 'side', 'group', 'phone', 'people', 'rooms', 'check_in', 'check_out', 'nights_covered', 'extra_nights', 'extra_paid_by', 'extra_person_nights', 'extra_night_dates', 'arrival_date', 'arrival_time', 'arrival_flight',
     'departure_date', 'departure_time', 'departure_flight', 'transfer', 'hotel', 'notes'];
   // Soonest arrival first (guests with no flight yet at the end), then by name.
   list = list.slice().sort(function(a, b) {
@@ -6154,7 +6163,9 @@ function exportTravelCSV(kind, side) {
   _downloadCSV('travel-' + kind + tag + '.csv', header, list.map(function(g) {
     return [_guestDisplayName(g), _sideOf(g), guestGroup(g), sanitiseValue(g.phone) || '', _travelPeople(g), _tv(g, 'rooms'),
       _tv(g, 'checkin') || (_tv(g, 'hotel') === 'Yes' ? TRAVEL_STD_IN : ''), _tv(g, 'checkout') || (_tv(g, 'hotel') === 'Yes' ? TRAVEL_STD_OUT : ''),
-      _guestStay(g) ? _guestStay(g).covered.length : '', _guestStay(g) ? _guestStay(g).extra.length : '', _guestStay(g) ? _guestStay(g).extra.length * _travelPeople(g) : '', _guestStay(g) ? _guestStay(g).extra.join(' ') : '',
+      _guestStay(g) ? _guestStay(g).covered.length : '', _guestStay(g) ? _guestStay(g).extra.length : '',
+      _guestStay(g) && _guestStay(g).extra.length ? (_weCoverExtra(g) ? 'Us (groom’s family)' : 'Guest') : '',
+      _guestStay(g) ? _guestStay(g).extra.length * _travelPeople(g) : '', _guestStay(g) ? _guestStay(g).extra.join(' ') : '',
       _tv(g, 'arr_date'), _tv(g, 'arr_time'), _tv(g, 'arr_flight'), _tv(g, 'dep_date'), _tv(g, 'dep_time'), _tv(g, 'dep_flight'),
       _tv(g, 'transfer'), _tv(g, 'hotel'), _tv(g, 'notes')];
   }));
