@@ -937,7 +937,7 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
       <div id="tv-pane-flights" class="hidden">
         <div class="tv-toolbar">
           <div class="tv-toolbar__title">For planning drivers &middot; <span class="tv-chip car">&#128663; transfer</span> = pickup or drop-off requested</div>
-          <div class="tv-toolbar__actions"><button class="btn btn-ghost btn-sm" onclick="exportTravelCSV('transfers')">&#8595; Airport transfers</button></div>
+          <div class="tv-toolbar__actions"><button class="btn btn-ghost btn-sm" onclick="exportDriverSchedule()" title="Every airport pickup and drop-off in time order, for whoever is organising the drivers">&#8595; Pickups &amp; drop-offs</button></div>
         </div>
         <div id="travel-schedule"></div>
       </div>
@@ -6093,6 +6093,31 @@ function saveTravelForm() {
     })
     .updateTravel({ guestId: g.id, travel: t });
 }
+// For whoever organises the drivers: one row per airport pickup or drop-off,
+// in time order, with only what they need. Follows the filters above (so
+// pick a side first for one side's list). A leg the guest said No to is left
+// out; one they haven't been asked about is listed as "Not asked yet".
+function exportDriverSchedule() {
+  var rows = [];
+  _travelGuests().forEach(function(g) {
+    var tr = _tv(g, 'transfer'), h = _tv(g, 'hotel');
+    var stay = h === 'Yes' ? 'Glam Hotel, Nairobi' : h === 'No' ? 'Own arrangements' : 'Not answered';
+    [['arr', 'Pickup from airport', 'Arrival'], ['dep', 'Drop-off at airport', 'Departure']].forEach(function(leg) {
+      var d = _tv(g, leg[0] + '_date'); if (!d) return;
+      var asked = tr === 'Both' || tr === leg[2] ? 'Yes' : !tr ? 'Not asked yet' : 'No';
+      if (asked === 'No') return;
+      rows.push([d, _fmtDay(d), _tv(g, leg[0] + '_time'), leg[1], _tv(g, leg[0] + '_flight'), _guestDisplayName(g),
+        sanitiseValue(g.phone) || '', _travelPeople(g), stay, asked, _sideOf(g), _tv(g, 'notes')]);
+    });
+  });
+  if (!rows.length) { showToast('No flight details yet for these guests.', 'info'); return; }
+  rows.sort(function(a, b) { return (a[0] + ' ' + (a[2] || '99:99')).localeCompare(b[0] + ' ' + (b[2] || '99:99')); });
+  var sideNow = (document.getElementById('travel-side') || {}).value || '';
+  var tag = sideNow ? '-' + (sideNow.indexOf('Bride') === 0 ? 'brides' : 'grooms') + '-side' : '';
+  _downloadCSV('airport-pickups-dropoffs' + tag + '.csv',
+    ['date', 'day', 'time', 'what', 'flight', 'guest', 'phone', 'people', 'staying_at', 'transfer_requested', 'side', 'notes'], rows);
+}
+
 // side: export that whole side ('Bride’s side' / 'Groom’s side'), whatever
 // the filters above say; otherwise the list follows the current filters.
 function exportTravelCSV(kind, side) {
