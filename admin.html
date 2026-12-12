@@ -6804,7 +6804,17 @@ function _guestGroupsText(g) {
     var e = _eventInfoForGuest(g, id);
     return e.group ? '*' + e.name + '*\n' + e.group : '';
   }).filter(Boolean);
-  return lines.length ? '💬 *Join the WhatsApp group for your events* (updates and timings on the day):\n\n' + lines.join('\n\n') : '';
+  var parts = [];
+  if (_getsGlamTransportGroup(g)) parts.push(GLAM_TRANSPORT_TEXT + '\n' + GLAM_TRANSPORT_GROUP);
+  if (lines.length) parts.push('💬 *Join the WhatsApp group for your events* (updates and timings on the day):\n\n' + lines.join('\n\n'));
+  return parts.join('\n\n');
+}
+// Glam Hotel transport group: bus times to and from each event. Only overseas
+// guests get it, and not those who told us they don't need the hotel.
+var GLAM_TRANSPORT_GROUP = '';
+var GLAM_TRANSPORT_TEXT = '🚌 *Staying at Glam Hotel? Please join this group now* — it’s where we’ll post when the buses leave the hotel for each event and when they come back, so you don’t miss one:';
+function _getsGlamTransportGroup(g) {
+  return !!GLAM_TRANSPORT_GROUP && _isOverseasGuest(g) && _tv(g, 'hotel') !== 'No' && _detailsComingIds(g).length > 0;
 }
 
 // Kept for any old caller: opening a guest's message now means opening the
