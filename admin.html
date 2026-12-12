@@ -6811,7 +6811,7 @@ function _guestGroupsText(g) {
 }
 // Glam Hotel transport group: bus times to and from each event. Only overseas
 // guests get it, and not those who told us they don't need the hotel.
-var GLAM_TRANSPORT_GROUP = '';
+var GLAM_TRANSPORT_GROUP = 'https://chat.whatsapp.com/BvLu2uQ45oj96QqF9w6OCF';
 var GLAM_TRANSPORT_TEXT = '🚌 *Staying at Glam Hotel? Please join this group now* — it’s where we’ll post when the buses leave the hotel for each event and when they come back, so you don’t miss one:';
 function _getsGlamTransportGroup(g) {
   return !!GLAM_TRANSPORT_GROUP && _isOverseasGuest(g) && _tv(g, 'hotel') !== 'No' && _detailsComingIds(g).length > 0;
