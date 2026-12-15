@@ -6115,7 +6115,7 @@ function _ftRoute(text) {
   var m = /\b(from|to)\b.*$/i.exec(String(text || ''));
   return m ? m[0].charAt(0).toUpperCase() + m[0].slice(1) : '';
 }
-// Live status from FlightAware (via the server, which caches it). Only for
+// Live status from OAG (via the server, which caches it). Only for
 // flights within about a day; asked for at most every 4 minutes.
 var _ftLive = {}, _ftLiveOn = null, _ftLiveAt = 0, _ftLiveBusy = false;
 function _ftId(f) { return f.kind + '|' + f.date + '|' + f.code; }
@@ -6142,7 +6142,7 @@ function _ftClock(iso) {
   var day = d.toLocaleDateString('en-GB', { timeZone: 'Africa/Nairobi', weekday: 'short', day: 'numeric', month: 'short' });
   return { t: t, day: day };
 }
-// The countdown follows FlightAware when it knows better than the timetable.
+// The countdown follows the live data when it knows better than the timetable.
 function _ftLiveWhen(f, now) {
   var v = _ftLiveOn === true && f.code ? _ftLive[_ftId(f)] : null;
   if (!v || v.error || v.notFound) return _ftWhenText(f, now);
@@ -6158,7 +6158,7 @@ function _ftLiveHtml(f, now) {
   var v = _ftLive[_ftId(f)];
   if (!v) return _ftLiveWindow(f, now) ? '<div class="ft-live wait">Checking live status…</div>' : '';
   if (v.error) return '<div class="ft-live warn">&#9888; ' + escapeAttr(v.error) + '</div>';
-  if (v.notFound) return '<div class="ft-live wait">FlightAware has no live record for this flight yet</div>';
+  if (v.notFound) return '<div class="ft-live wait">No live record for this flight yet</div>';
   var arr = f.kind === 'arr', cls = 'ok', main;
   var schedDay = f.date ? _fmtDay(f.date) : '';
   var at = function(iso) { var c = _ftClock(iso); return c ? c.t + (c.day !== schedDay ? ' (' + c.day + ')' : '') : ''; };

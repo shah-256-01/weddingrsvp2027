@@ -3281,20 +3281,27 @@ function getRSVPsByFamily() {
 // 15 min TTL: only edits typed straight into the sheet wait for it.
 const BOOTSTRAP_TTL_SEC = 900;
 const SENT_MARK_AT_KEY = 'sent_mark_at';
-// ── Live flight status (FlightAware AeroAPI) ─────────────
-// Optional. Script Property FLIGHTAWARE_API_KEY turns it on (Personal plan,
-// aeroapi.flightaware.com). The admin's flight tracker asks for the flights
-// that are close (within ~a day); each one is fetched from FlightAware at
+// ── Live flight status (OAG Flight Info API v2) ──────────
+// Optional. Script Property OAG_SUBSCRIPTION_KEY turns it on (from your
+// subscription at developers.oag.com). The admin's flight tracker asks for
+// flights that are close (within ~a day); each one is fetched from OAG at
 // most every 15 minutes (every 5 within 2 hours of take-off or landing) and
-// shared from the cache with every phone. FLIGHTAWARE_MONTHLY_CAP (default
-// 600) stops lookups for the rest of the month, to keep the bill at zero.
-const FA_BASE = 'https://aeroapi.flightaware.com/aeroapi';
-function _faKey() { return String(PropertiesService.getScriptProperties().getProperty('FLIGHTAWARE_API_KEY') || '').trim(); }
-function _faMonthKey() { return 'FA_CALLS_' + Utilities.formatDate(new Date(), 'Africa/Nairobi', 'yyyyMM'); }
-function _faCap() { return Number(PropertiesService.getScriptProperties().getProperty('FLIGHTAWARE_MONTHLY_CAP')) || 600; }
+// shared from the cache with every phone. FLIGHT_API_MONTHLY_CAP (default
+// 300) stops lookups for the rest of the month so a free tier isn't overrun.
+const OAG_URL = 'https://api.oag.com/flight-instances/';
+function _flightKey() { return String(PropertiesService.getScriptProperties().getProperty('OAG_SUBSCRIPTION_KEY') || '').trim(); }
+function _faMonthKey() { return 'FLIGHT_API_CALLS_' + Utilities.formatDate(new Date(), 'Africa/Nairobi', 'yyyyMM'); }
+function _faCap() { return Number(PropertiesService.getScriptProperties().getProperty('FLIGHT_API_MONTHLY_CAP')) || 300; }
+function _oagFetch(key, carrier, number, fromDate, toDate) {
+  const q = ['CarrierCode=' + encodeURIComponent(carrier), 'FlightNumber=' + encodeURIComponent(number),
+    'DepartureDateTime=' + encodeURIComponent(fromDate === toDate ? fromDate : fromDate + '/' + toDate),
+    'CodeType=IATA', 'Content=Status', 'version=v2'].join('&');
+  return UrlFetchApp.fetch(OAG_URL + '?' + q, { headers: { 'Subscription-Key': key }, muteHttpExceptions: true });
+}
+function _ymd(ms) { return new Date(ms).toISOString().slice(0, 10); }
 // payload.flights: [{ code: 'KQ101', date: '2026-12-22', time: '05:00', kind: 'arr' | 'dep' }]
 function getFlightStatus(payload) {
-  const key = _faKey();
+  const key = _flightKey();
   if (!key) return { enabled: false, flights: {} };
   const props = PropertiesService.getScriptProperties();
   const cache = CacheService.getScriptCache();
@@ -3303,29 +3310,27 @@ function getFlightStatus(payload) {
   const list = (payload && Array.isArray(payload.flights) ? payload.flights : []).slice(0, 15);
   list.forEach(function(f) {
     const code = String(f.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const m = /^([A-Z0-9]{2})(\d{1,4})$/.exec(code);
     const date = String(f.date || ''), kind = f.kind === 'dep' ? 'dep' : 'arr';
-    if (!/^[A-Z0-9]{2}\d{1,4}$/.test(code) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    const id = kind + '|' + date + '|' + code, ck = 'fa_' + id;
+    if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    const id = kind + '|' + date + '|' + code, ck = 'fs_' + id;
     const hit = cache.get(ck);
     if (hit) { try { out[id] = JSON.parse(hit); return; } catch (e) {} }
     if (used >= cap) { capped = true; return; }
     const sched = new Date(date + 'T' + (/^\d{1,2}:\d{2}$/.test(f.time || '') ? ('0' + f.time).slice(-5) : '12:00') + ':00+03:00');
-    // FlightAware only knows flights up to two days ahead.
     if (sched.getTime() - Date.now() > 47 * 36e5) return;
-    const start = new Date(sched.getTime() - 30 * 36e5).toISOString().replace(/\.\d+Z$/, 'Z');
-    const end = new Date(Math.min(sched.getTime() + 30 * 36e5, Date.now() + 47 * 36e5)).toISOString().replace(/\.\d+Z$/, 'Z');
+    // Arrivals into Nairobi usually left the day before (overnight flights).
+    const from = kind === 'arr' ? _ymd(sched.getTime() - 864e5) : date, to = date;
     let res;
-    try {
-      res = UrlFetchApp.fetch(FA_BASE + '/flights/' + encodeURIComponent(code) + '?start=' + start + '&end=' + end,
-        { headers: { 'x-apikey': key }, muteHttpExceptions: true });
-    } catch (e) { out[id] = { error: 'FlightAware didn’t answer' }; return; }
+    try { res = _oagFetch(key, m[1], m[2], from, to); }
+    catch (e) { out[id] = { error: 'Flight data service didn’t answer' }; return; }
     used++;
     const http = res.getResponseCode();
-    if (http !== 200) { out[id] = { error: http === 401 ? 'FlightAware key not accepted' : 'FlightAware error ' + http }; return; }
-    let flights = [];
-    try { flights = JSON.parse(res.getContentText()).flights || []; } catch (e) {}
-    const s = _faPick(flights, kind, sched);
-    const v = s ? _faSummary(s, kind) : { notFound: true };
+    if (http !== 200) { out[id] = { error: (http === 401 || http === 403) ? 'OAG key not accepted' : 'OAG error ' + http }; return; }
+    let rows = [];
+    try { const j = JSON.parse(res.getContentText()); rows = j.data || j.Data || []; } catch (e) {}
+    const r = _oagPick(rows, kind, sched);
+    const v = r ? _oagSummary(r, kind) : { notFound: true };
     v.checkedAt = new Date().toISOString();
     const soon = Math.abs(sched.getTime() - Date.now()) < 2 * 36e5;
     cache.put(ck, JSON.stringify(v), soon ? 300 : 900);
@@ -3334,42 +3339,61 @@ function getFlightStatus(payload) {
   props.setProperty(_faMonthKey(), String(used));
   return { enabled: true, flights: out, capped: capped };
 }
-// The flight that lands in (or leaves) Nairobi closest to the time we have.
-function _faPick(flights, kind, sched) {
-  const nbo = function(a) { return a && (a.code_iata === 'NBO' || a.code_icao === 'HKJK' || a.code === 'HKJK'); };
+// OAG times: local/utc as "2026-12-22T02:00:00" or "02:00" with a separate date.
+function _oagUtc(node, dateNode) {
+  if (!node) return '';
+  const u = typeof node === 'string' ? node : (node.utc || node.UTC || '');
+  if (!u) return '';
+  let s = String(u);
+  if (/^\d{1,2}:\d{2}/.test(s)) {
+    const d = dateNode && (dateNode.utc || dateNode.UTC);
+    if (!d) return '';
+    s = d + 'T' + (s.length === 4 ? '0' + s : s.slice(0, 5)) + ':00';
+  }
+  if (!/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) s += 'Z';
+  const t = Date.parse(s);
+  return isNaN(t) ? '' : new Date(t).toISOString();
+}
+function _oagIata(a) { return a ? String(a.iata || a.Iata || a.code || a || '') : ''; }
+function _oagPick(rows, kind, sched) {
   let best = null, bestGap = Infinity;
-  flights.forEach(function(x) {
-    if (kind === 'arr' ? !nbo(x.destination) : !nbo(x.origin)) return;
-    const t = Date.parse(kind === 'arr' ? (x.scheduled_in || x.scheduled_on) : (x.scheduled_out || x.scheduled_off));
-    const gap = Math.abs((t || 0) - sched.getTime());
+  rows.forEach(function(x) {
+    const leg = kind === 'arr' ? x.arrival : x.departure;
+    if (!leg || _oagIata(leg.airport).toUpperCase() !== 'NBO') return;
+    const t = Date.parse(_oagUtc(leg.time, leg.date)) || 0;
+    const gap = Math.abs(t - sched.getTime());
     if (gap < bestGap) { best = x; bestGap = gap; }
   });
   return bestGap < 18 * 36e5 ? best : null;
 }
-function _faSummary(x, kind) {
+function _oagSummary(x, kind) {
   const a = kind === 'arr';
-  const sched = a ? (x.scheduled_in || x.scheduled_on) : (x.scheduled_out || x.scheduled_off);
-  const est = a ? (x.estimated_in || x.estimated_on) : (x.estimated_out || x.estimated_off);
-  const act = a ? (x.actual_in || x.actual_on) : (x.actual_out || x.actual_off);
-  const delay = Number(a ? x.arrival_delay : x.departure_delay) || 0;
+  const leg = a ? x.arrival : x.departure;
+  const st = (x.statusDetails || x.StatusDetails || [])[0] || {};
+  const sl = (a ? st.arrival : st.departure) || {};
+  const est = sl.estimatedTime || {}, act = sl.actualTime || {};
+  const pick = function(o, names) { for (let i = 0; i < names.length; i++) { const v = _oagUtc(o[names[i]]); if (v) return v; } return ''; };
+  const order = a ? ['inGate', 'onGround'] : ['outGate', 'offGround'];
+  const state = String(st.state || '');
   return {
-    status: String(x.status || ''), cancelled: !!x.cancelled, diverted: !!x.diverted,
-    sched: sched || '', est: est || '', act: act || '', delayMin: Math.round(delay / 60),
-    progress: x.progress_percent == null ? null : Number(x.progress_percent),
-    terminal: String((a ? x.terminal_destination : x.terminal_origin) || ''),
-    gate: String((a ? x.gate_destination : x.gate_origin) || ''),
-    baggage: a ? String(x.baggage_claim || '') : '',
-    from: String((x.origin && (x.origin.city || x.origin.code_iata)) || ''),
-    to: String((x.destination && (x.destination.city || x.destination.code_iata)) || '')
+    status: state.replace(/([a-z])([A-Z])/g, '$1 $2'),
+    cancelled: /cancel/i.test(state), diverted: !!sl.diversionAirport,
+    sched: _oagUtc(leg.time, leg.date), est: pick(est, order), act: pick(act, order),
+    terminal: String(sl.actualTerminal || leg.terminal || ''), gate: String(sl.gate || ''),
+    baggage: a ? String(sl.baggage || '') : '',
+    from: _oagIata(x.departure && x.departure.airport), to: _oagIata(x.arrival && x.arrival.airport)
   };
 }
-// Run this once from the Apps Script editor after adding the key: it asks
-// Google for permission to call FlightAware and checks the key works.
-function testFlightAware() {
-  const key = _faKey();
-  if (!key) { Logger.log('Add FLIGHTAWARE_API_KEY in Project Settings → Script Properties first.'); return; }
-  const res = UrlFetchApp.fetch(FA_BASE + '/flights/KQ101', { headers: { 'x-apikey': key }, muteHttpExceptions: true });
-  Logger.log('FlightAware answered ' + res.getResponseCode() + (res.getResponseCode() === 200 ? ' — the key works.' : ': ' + res.getContentText().slice(0, 200)));
+// Run this once from the Apps Script editor after adding the key: Google asks
+// for permission to call OAG, and the log shows whether the key works and the
+// start of a real answer (send that to Claude if live status looks wrong).
+function testFlightStatus() {
+  const key = _flightKey();
+  if (!key) { Logger.log('Add OAG_SUBSCRIPTION_KEY in Project Settings → Script Properties first.'); return; }
+  const today = _ymd(Date.now());
+  const res = _oagFetch(key, 'KQ', '101', today, today);
+  Logger.log('OAG answered ' + res.getResponseCode() + (res.getResponseCode() === 200 ? ' — the key works.' : ''));
+  Logger.log(res.getContentText().slice(0, 3000));
 }
 
 // ── Travel-only PIN ──────────────────────────────────────
