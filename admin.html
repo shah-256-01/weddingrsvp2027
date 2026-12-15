@@ -398,6 +398,13 @@ body.role-travel .admin-nav-title::after{content:' · Travel (view only)';font-s
 .ft-route{font-size:.82rem;color:#555;margin-top:.1rem;overflow-wrap:anywhere;}
 .ft-status{display:inline-block;margin-top:.5rem;font-size:.82rem;font-weight:600;color:#444;background:#f3efe8;border-radius:6px;padding:.2rem .55rem;}
 .ft-card.soon .ft-status{background:#fbe3e3;color:#8a1f2b;}
+.ft-live{margin-top:.5rem;padding:.45rem .6rem;border-radius:6px;background:#e9f3ef;color:#1f5a4f;}
+.ft-live__main{font-weight:700;font-size:.92rem;}
+.ft-live__sub{font-size:.74rem;opacity:.85;margin-top:.1rem;}
+.ft-live.late{background:#fff1dc;color:#8a4b00;}
+.ft-live.bad{background:#fbe3e3;color:#8a1f2b;}
+.ft-live.warn{background:#fff6d6;color:#7a5a12;font-size:.78rem;}
+.ft-live.wait{background:#f4f4f4;color:#777;font-size:.78rem;}
 .ft-car{margin-top:.5rem;font-size:.86rem;color:#666;}
 .ft-car.need{font-weight:700;color:#8a1f2b;}
 .ft-list{margin-top:.6rem;border-top:1px solid rgba(0,0,0,.08);padding-top:.45rem;}
@@ -5608,6 +5615,7 @@ function rsvpHcTab(which) {
     if (b) { b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); }
     if (pane) pane.classList.toggle('hidden', !on);
   });
+  if (v === 'tracker' && _ftList.length) _renderFlightTracker(_ftList);
 }
 // "Possible final numbers": confirmed + everyone who hasn't replied yet.
 function _renderRSVPPossible(rows) {
@@ -6048,6 +6056,13 @@ function _flightCode(text) {
   var m = /\b([A-Z]{2}|[A-Z]\d|\d[A-Z])\s?0*(\d{1,4})\b/.exec(String(text || '').toUpperCase());
   return m ? m[1] + m[2] : '';
 }
+// As printed on tickets: "BA065", "KQ101" (keeps a 3-digit number's leading zero).
+function _flightLabel(text) {
+  var m = /\b([A-Z]{2}|[A-Z]\d|\d[A-Z])\s?(\d{1,4})\b/.exec(String(text || '').toUpperCase());
+  if (!m) return '';
+  var n = String(Number(m[2]));
+  return m[1] + (m[2].length >= 3 && n.length < 3 ? ('00' + n).slice(-3) : n);
+}
 function _nboTime(date, time) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return null;
   var t = /^\d{1,2}:\d{2}$/.test(time || '') ? (time.length === 4 ? '0' + time : time) : '12:00';
@@ -6100,7 +6115,69 @@ function _ftRoute(text) {
   var m = /\b(from|to)\b.*$/i.exec(String(text || ''));
   return m ? m[0].charAt(0).toUpperCase() + m[0].slice(1) : '';
 }
-function _renderFlightTracker(list) {
+// Live status from FlightAware (via the server, which caches it). Only for
+// flights within about a day; asked for at most every 4 minutes.
+var _ftLive = {}, _ftLiveOn = null, _ftLiveAt = 0, _ftLiveBusy = false;
+function _ftId(f) { return f.kind + '|' + f.date + '|' + f.code; }
+function _ftLiveWindow(f, now) { return f.code && f.at && f.at.getTime() > now - 4 * 36e5 && f.at.getTime() < now + 26 * 36e5; }
+function _ftLiveRefresh(flights) {
+  var now = Date.now();
+  var want = flights.filter(function(f) { return _ftLiveWindow(f, now); });
+  if (!want.length || _ftLiveBusy || _ftLiveOn === false || now - _ftLiveAt < 4 * 60000) return;
+  _ftLiveBusy = true; _ftLiveAt = now;
+  google.script.run
+    .withSuccessHandler(function(r) {
+      _ftLiveBusy = false;
+      if (!r) return;
+      _ftLiveOn = !!r.enabled;
+      Object.keys(r.flights || {}).forEach(function(k) { _ftLive[k] = r.flights[k]; });
+      _renderFlightTracker(_ftList, true);
+    })
+    .withFailureHandler(function() { _ftLiveBusy = false; })
+    .getFlightStatus({ flights: want.slice(0, 15).map(function(f) { return { code: f.code, date: f.date, time: f.time, kind: f.kind }; }) });
+}
+function _ftClock(iso) {
+  var d = new Date(iso); if (isNaN(d)) return '';
+  var t = d.toLocaleTimeString('en-GB', { timeZone: 'Africa/Nairobi', hour: '2-digit', minute: '2-digit' });
+  var day = d.toLocaleDateString('en-GB', { timeZone: 'Africa/Nairobi', weekday: 'short', day: 'numeric', month: 'short' });
+  return { t: t, day: day };
+}
+// The countdown follows FlightAware when it knows better than the timetable.
+function _ftLiveWhen(f, now) {
+  var v = _ftLiveOn === true && f.code ? _ftLive[_ftId(f)] : null;
+  if (!v || v.error || v.notFound) return _ftWhenText(f, now);
+  if (v.cancelled) return 'Cancelled';
+  var arr = f.kind === 'arr';
+  if (v.act) { var ago = Math.max(0, Math.round((now - Date.parse(v.act)) / 60000));
+    return (arr ? 'Landed ' : 'Took off ') + (ago < 60 ? ago + ' min' : Math.floor(ago / 60) + 'h ' + (ago % 60) + 'm') + ' ago'; }
+  if (v.est) return _ftWhenText(Object.assign({}, f, { at: new Date(v.est) }), now);
+  return _ftWhenText(f, now);
+}
+function _ftLiveHtml(f, now) {
+  if (_ftLiveOn !== true || !f.code) return '';
+  var v = _ftLive[_ftId(f)];
+  if (!v) return _ftLiveWindow(f, now) ? '<div class="ft-live wait">Checking live status…</div>' : '';
+  if (v.error) return '<div class="ft-live warn">&#9888; ' + escapeAttr(v.error) + '</div>';
+  if (v.notFound) return '<div class="ft-live wait">FlightAware has no live record for this flight yet</div>';
+  var arr = f.kind === 'arr', cls = 'ok', main;
+  var schedDay = f.date ? _fmtDay(f.date) : '';
+  var at = function(iso) { var c = _ftClock(iso); return c ? c.t + (c.day !== schedDay ? ' (' + c.day + ')' : '') : ''; };
+  if (v.cancelled) { cls = 'bad'; main = '&#10060; Cancelled'; }
+  else if (v.diverted) { cls = 'bad'; main = '&#9888; Diverted'; }
+  else if (v.act) { main = arr ? '&#9989; Landed ' + at(v.act) : '&#128747; Took off ' + at(v.act); }
+  else {
+    var late = v.est && v.sched ? Math.round((Date.parse(v.est) - Date.parse(v.sched)) / 60000) : 0;
+    var verb = arr ? 'now lands ' : 'now leaves ';
+    if (late >= 15) { cls = 'late'; main = '&#9201; Delayed ' + (late >= 60 ? Math.floor(late / 60) + 'h ' + (late % 60 ? late % 60 + 'm' : '') : late + ' min') + ' · ' + verb + at(v.est); }
+    else if (late <= -10) { main = '&#9989; Early · ' + verb + at(v.est); }
+    else { main = '&#9989; On time' + (v.est ? ' · ' + (arr ? 'lands ' : 'leaves ') + at(v.est) : ''); }
+  }
+  var extra = [v.terminal ? 'Terminal ' + v.terminal : '', v.gate ? 'Gate ' + v.gate : '', v.baggage ? 'Baggage belt ' + v.baggage : ''].filter(Boolean).join(' · ');
+  var mins = v.checkedAt ? Math.max(0, Math.round((now - Date.parse(v.checkedAt)) / 60000)) : null;
+  return '<div class="ft-live ' + cls + '"><div class="ft-live__main">' + main + '</div>' +
+    '<div class="ft-live__sub">' + escapeAttr([v.status, extra, mins == null ? '' : 'checked ' + (mins < 1 ? 'just now' : mins + ' min ago')].filter(Boolean).join(' · ')) + '</div></div>';
+}
+function _renderFlightTracker(list, fromLive) {
   _ftList = list || [];
   var host = document.getElementById('travel-tracker'), bar = document.getElementById('ft-when');
   if (!host) return;
@@ -6157,13 +6234,18 @@ function _renderFlightTracker(list) {
           (f === next ? '<span class="ft-next">Next up</span>' : '') + '</div>' +
         '<div class="ft-body">' +
           '<div class="ft-head"><div class="ft-time">' + escapeAttr(f.time || '--:--') + '</div>' +
-            '<div class="ft-main"><div class="ft-code">' + escapeAttr(f.code || 'No flight number') + '</div>' +
+            '<div class="ft-main"><div class="ft-code">' + escapeAttr(f.code ? (_flightLabel(f.text) || f.code) : 'No flight number') + '</div>' +
               '<div class="ft-route">' + escapeAttr([route, f.date ? _fmtDay(f.date) : ''].filter(Boolean).join(' · ')) + '</div></div></div>' +
-          '<div class="ft-status">' + escapeAttr(_ftWhenText(f, now)) + '</div>' +
+          '<div class="ft-status">' + escapeAttr(_ftLiveWhen(f, now)) + '</div>' +
+          _ftLiveHtml(f, now) +
           carLine +
           '<div class="ft-list"><div class="ft-list__h">On this flight · ' + ppl + ' ' + (ppl === 1 ? 'person' : 'people') + '</div>' + who + '</div>' +
           '<div class="ft-links">' + links + '</div></div></div>';
     }).join('');
+  }
+  if (!fromLive) {
+    var pane = document.getElementById('tv-pane-tracker');
+    if (pane && !pane.classList.contains('hidden')) _ftLiveRefresh(all);
   }
   // Keep the countdowns fresh while the page is open.
   if (!_ftTimer) _ftTimer = setInterval(function() {

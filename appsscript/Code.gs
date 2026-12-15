@@ -128,7 +128,7 @@ function doPost(e) {
       'generateCode', 'markInviteSent', 'markReminderSent', 'markDetailsSent', 'markTravelMsgSent', 'updateRSVP', 'getBootstrap',
       'bulkDelete', 'bulkUpdate', 'bulkMarkInviteSent',
       'deleteRSVPSubmission', 'resetGuestRSVP', 'adminRecordRSVP', 'adminImportReplies', 'updateTravel',
-      'markEventsTold',
+      'markEventsTold', 'getFlightStatus',
     ];
     const pinActions = [...ADMIN_ACTIONS, 'checkPin'];
     isAdminAction = pinActions.indexOf(action) > -1;
@@ -220,6 +220,7 @@ function doPost(e) {
     else if (action === 'adminImportReplies') result = adminImportReplies(payload);
     else if (action === 'markEventsTold')   result = markEventsTold(payload);
     else if (action === 'updateTravel')     result = updateTravel(payload);
+    else if (action === 'getFlightStatus')  result = getFlightStatus(payload);
     else if (action === 'checkPin')         result = { ok: true, role: travelRole ? 'travel' : 'admin' };
     else if (action === 'validate') {
       const rateKey = 'validate_' + String(payload.code || '').toUpperCase().trim();
@@ -3280,13 +3281,104 @@ function getRSVPsByFamily() {
 // 15 min TTL: only edits typed straight into the sheet wait for it.
 const BOOTSTRAP_TTL_SEC = 900;
 const SENT_MARK_AT_KEY = 'sent_mark_at';
+// ── Live flight status (FlightAware AeroAPI) ─────────────
+// Optional. Script Property FLIGHTAWARE_API_KEY turns it on (Personal plan,
+// aeroapi.flightaware.com). The admin's flight tracker asks for the flights
+// that are close (within ~a day); each one is fetched from FlightAware at
+// most every 15 minutes (every 5 within 2 hours of take-off or landing) and
+// shared from the cache with every phone. FLIGHTAWARE_MONTHLY_CAP (default
+// 600) stops lookups for the rest of the month, to keep the bill at zero.
+const FA_BASE = 'https://aeroapi.flightaware.com/aeroapi';
+function _faKey() { return String(PropertiesService.getScriptProperties().getProperty('FLIGHTAWARE_API_KEY') || '').trim(); }
+function _faMonthKey() { return 'FA_CALLS_' + Utilities.formatDate(new Date(), 'Africa/Nairobi', 'yyyyMM'); }
+function _faCap() { return Number(PropertiesService.getScriptProperties().getProperty('FLIGHTAWARE_MONTHLY_CAP')) || 600; }
+// payload.flights: [{ code: 'KQ101', date: '2026-12-22', time: '05:00', kind: 'arr' | 'dep' }]
+function getFlightStatus(payload) {
+  const key = _faKey();
+  if (!key) return { enabled: false, flights: {} };
+  const props = PropertiesService.getScriptProperties();
+  const cache = CacheService.getScriptCache();
+  const out = {};
+  let used = Number(props.getProperty(_faMonthKey()) || 0), cap = _faCap(), capped = false;
+  const list = (payload && Array.isArray(payload.flights) ? payload.flights : []).slice(0, 15);
+  list.forEach(function(f) {
+    const code = String(f.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const date = String(f.date || ''), kind = f.kind === 'dep' ? 'dep' : 'arr';
+    if (!/^[A-Z0-9]{2}\d{1,4}$/.test(code) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    const id = kind + '|' + date + '|' + code, ck = 'fa_' + id;
+    const hit = cache.get(ck);
+    if (hit) { try { out[id] = JSON.parse(hit); return; } catch (e) {} }
+    if (used >= cap) { capped = true; return; }
+    const sched = new Date(date + 'T' + (/^\d{1,2}:\d{2}$/.test(f.time || '') ? ('0' + f.time).slice(-5) : '12:00') + ':00+03:00');
+    // FlightAware only knows flights up to two days ahead.
+    if (sched.getTime() - Date.now() > 47 * 36e5) return;
+    const start = new Date(sched.getTime() - 30 * 36e5).toISOString().replace(/\.\d+Z$/, 'Z');
+    const end = new Date(Math.min(sched.getTime() + 30 * 36e5, Date.now() + 47 * 36e5)).toISOString().replace(/\.\d+Z$/, 'Z');
+    let res;
+    try {
+      res = UrlFetchApp.fetch(FA_BASE + '/flights/' + encodeURIComponent(code) + '?start=' + start + '&end=' + end,
+        { headers: { 'x-apikey': key }, muteHttpExceptions: true });
+    } catch (e) { out[id] = { error: 'FlightAware didn’t answer' }; return; }
+    used++;
+    const http = res.getResponseCode();
+    if (http !== 200) { out[id] = { error: http === 401 ? 'FlightAware key not accepted' : 'FlightAware error ' + http }; return; }
+    let flights = [];
+    try { flights = JSON.parse(res.getContentText()).flights || []; } catch (e) {}
+    const s = _faPick(flights, kind, sched);
+    const v = s ? _faSummary(s, kind) : { notFound: true };
+    v.checkedAt = new Date().toISOString();
+    const soon = Math.abs(sched.getTime() - Date.now()) < 2 * 36e5;
+    cache.put(ck, JSON.stringify(v), soon ? 300 : 900);
+    out[id] = v;
+  });
+  props.setProperty(_faMonthKey(), String(used));
+  return { enabled: true, flights: out, capped: capped };
+}
+// The flight that lands in (or leaves) Nairobi closest to the time we have.
+function _faPick(flights, kind, sched) {
+  const nbo = function(a) { return a && (a.code_iata === 'NBO' || a.code_icao === 'HKJK' || a.code === 'HKJK'); };
+  let best = null, bestGap = Infinity;
+  flights.forEach(function(x) {
+    if (kind === 'arr' ? !nbo(x.destination) : !nbo(x.origin)) return;
+    const t = Date.parse(kind === 'arr' ? (x.scheduled_in || x.scheduled_on) : (x.scheduled_out || x.scheduled_off));
+    const gap = Math.abs((t || 0) - sched.getTime());
+    if (gap < bestGap) { best = x; bestGap = gap; }
+  });
+  return bestGap < 18 * 36e5 ? best : null;
+}
+function _faSummary(x, kind) {
+  const a = kind === 'arr';
+  const sched = a ? (x.scheduled_in || x.scheduled_on) : (x.scheduled_out || x.scheduled_off);
+  const est = a ? (x.estimated_in || x.estimated_on) : (x.estimated_out || x.estimated_off);
+  const act = a ? (x.actual_in || x.actual_on) : (x.actual_out || x.actual_off);
+  const delay = Number(a ? x.arrival_delay : x.departure_delay) || 0;
+  return {
+    status: String(x.status || ''), cancelled: !!x.cancelled, diverted: !!x.diverted,
+    sched: sched || '', est: est || '', act: act || '', delayMin: Math.round(delay / 60),
+    progress: x.progress_percent == null ? null : Number(x.progress_percent),
+    terminal: String((a ? x.terminal_destination : x.terminal_origin) || ''),
+    gate: String((a ? x.gate_destination : x.gate_origin) || ''),
+    baggage: a ? String(x.baggage_claim || '') : '',
+    from: String((x.origin && (x.origin.city || x.origin.code_iata)) || ''),
+    to: String((x.destination && (x.destination.city || x.destination.code_iata)) || '')
+  };
+}
+// Run this once from the Apps Script editor after adding the key: it asks
+// Google for permission to call FlightAware and checks the key works.
+function testFlightAware() {
+  const key = _faKey();
+  if (!key) { Logger.log('Add FLIGHTAWARE_API_KEY in Project Settings → Script Properties first.'); return; }
+  const res = UrlFetchApp.fetch(FA_BASE + '/flights/KQ101', { headers: { 'x-apikey': key }, muteHttpExceptions: true });
+  Logger.log('FlightAware answered ' + res.getResponseCode() + (res.getResponseCode() === 200 ? ' — the key works.' : ': ' + res.getContentText().slice(0, 200)));
+}
+
 // ── Travel-only PIN ──────────────────────────────────────
 // Optional Script Property TRAVEL_PIN (8+ characters, different from
 // ADMIN_PIN). It can only sign in and read: guests who are overseas or have
 // travel details, with just their name, phone, side and travel columns, and
 // whether they replied yes to each event. No other replies, notes, messages
 // or settings, and it can't change anything.
-const TRAVEL_PIN_ACTIONS = ['checkPin', 'getBootstrap', 'getGuests'];
+const TRAVEL_PIN_ACTIONS = ['checkPin', 'getBootstrap', 'getGuests', 'getFlightStatus'];
 function _travelPin() {
   const p = String(PropertiesService.getScriptProperties().getProperty('TRAVEL_PIN') || '').trim();
   return p.length >= 8 && p !== String(ADMIN_PIN) ? p : '';
