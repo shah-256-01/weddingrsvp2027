@@ -379,29 +379,40 @@ body.role-travel .tv-row,body.role-travel .ft-who__name{cursor:default;}
 body.role-travel .tv-row:hover{background:inherit;}
 body.role-travel .ft-who__name:hover{text-decoration:none;}
 body.role-travel .admin-nav-title::after{content:' · Travel (view only)';font-size:.75em;opacity:.8;}
-.ft-when{display:flex;flex-wrap:wrap;gap:.35rem;}
-.ft-chip{font:inherit;font-size:.74rem;padding:.3rem .65rem;border-radius:20px;border:1px solid rgba(0,0,0,.12);background:#fff;color:var(--text,#333);cursor:pointer;min-height:32px;}
+.ft-when{display:flex;flex-direction:column;gap:.4rem;}
+.ft-when__row{display:flex;flex-wrap:wrap;gap:.35rem;}
+.ft-chip{font:inherit;font-size:.78rem;padding:.35rem .7rem;border-radius:20px;border:1px solid rgba(0,0,0,.14);background:#fff;color:#333;cursor:pointer;min-height:34px;}
 .ft-chip b{color:var(--wine);margin-left:.15rem;}
 .ft-chip.on{background:var(--wine);border-color:var(--wine);color:#fff;}.ft-chip.on b{color:#fff;}
-.ft-card{border:1px solid rgba(0,0,0,.09);border-radius:6px;padding:.75rem .85rem;margin:.45rem 0;background:#fff;}
-.ft-card.next{border-color:var(--gold);box-shadow:0 0 0 2px rgba(184,150,90,.25);}
-.ft-card.soon .ft-status{color:var(--wine);font-weight:600;}
-.ft-card.done{opacity:.55;}
-.ft-card__top{display:grid;grid-template-columns:auto 1fr auto;gap:.75rem;align-items:start;}
-.ft-time{font-family:'Cormorant Garamond',serif;font-size:1.6rem;line-height:1;color:var(--wine);min-width:3.6rem;}
-.ft-code{font-weight:600;font-size:1rem;letter-spacing:.03em;}
-.ft-route{font-size:.76rem;color:var(--muted);margin-top:.1rem;overflow-wrap:anywhere;}
-.ft-status{font-size:.76rem;text-align:right;color:var(--muted);white-space:nowrap;}
-.ft-next{display:block;margin-top:.25rem;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);}
-.ft-sum{font-size:.78rem;margin:.55rem 0 .35rem;color:var(--muted);}.ft-sum b{color:var(--wine);font-weight:600;}
-.ft-who{font-size:.82rem;padding:.25rem 0;border-top:1px dashed rgba(0,0,0,.07);overflow-wrap:anywhere;}
-.ft-who__name{cursor:pointer;font-weight:500;}.ft-who__name:hover{text-decoration:underline;}
-.ft-who__n{display:inline-block;min-width:1.3rem;text-align:center;font-size:.7rem;background:var(--gold-pale);border-radius:10px;padding:0 .35rem;}
-.ft-who__tel{font-size:.74rem;color:var(--teal);margin-left:.2rem;white-space:nowrap;}
-.ft-who__note{font-size:.72rem;color:var(--muted);margin-top:.1rem;}
-.ft-links{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.55rem;}.ft-links .btn{min-height:36px;text-decoration:none;}
-.ft-warn{font-size:.74rem;color:var(--wine);}
-@media (max-width:520px){ .ft-card__top{grid-template-columns:auto 1fr;} .ft-status{grid-column:1 / -1;text-align:left;} }
+.ft-day{font-family:'Cormorant Garamond',serif;font-size:1.25rem;color:var(--wine);margin:1.1rem 0 .3rem;border-bottom:1px solid rgba(0,0,0,.08);padding-bottom:.2rem;}
+.ft-card{border:1px solid rgba(0,0,0,.1);border-radius:8px;margin:.55rem 0;background:#fff;overflow:hidden;}
+.ft-band{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.4rem .85rem;font-size:.78rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#fff;}
+.ft-card.arr .ft-band{background:#2f6f66;}.ft-card.dep .ft-band{background:var(--wine);}
+.ft-next{background:#fff;color:#2b2b2b;border-radius:10px;padding:.05rem .5rem;font-size:.66rem;letter-spacing:.08em;}
+.ft-card.next{box-shadow:0 0 0 3px rgba(184,150,90,.45);}
+.ft-card.done{opacity:.5;}
+.ft-body{padding:.7rem .85rem .8rem;}
+.ft-head{display:flex;gap:.85rem;align-items:baseline;}
+.ft-time{font-size:2rem;font-weight:600;line-height:1;color:#222;font-variant-numeric:tabular-nums;}
+.ft-code{font-size:1.15rem;font-weight:700;letter-spacing:.04em;color:#222;}
+.ft-route{font-size:.82rem;color:#555;margin-top:.1rem;overflow-wrap:anywhere;}
+.ft-status{display:inline-block;margin-top:.5rem;font-size:.82rem;font-weight:600;color:#444;background:#f3efe8;border-radius:6px;padding:.2rem .55rem;}
+.ft-card.soon .ft-status{background:#fbe3e3;color:#8a1f2b;}
+.ft-car{margin-top:.5rem;font-size:.86rem;color:#666;}
+.ft-car.need{font-weight:700;color:#8a1f2b;}
+.ft-list{margin-top:.6rem;border-top:1px solid rgba(0,0,0,.08);padding-top:.45rem;}
+.ft-list__h{font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:#777;margin-bottom:.15rem;}
+.ft-who{padding:.4rem 0;border-bottom:1px dashed rgba(0,0,0,.07);font-size:.88rem;overflow-wrap:anywhere;}
+.ft-who:last-child{border-bottom:0;}
+.ft-who__line{display:flex;flex-wrap:wrap;gap:.35rem .55rem;align-items:center;}
+.ft-who__name{font-weight:600;cursor:pointer;}.ft-who__name:hover{text-decoration:underline;}
+.ft-who__n{font-size:.74rem;background:var(--gold-pale);border-radius:10px;padding:.05rem .45rem;}
+.ft-who__car{font-size:.72rem;background:#e6f0ee;color:#2f6f66;border-radius:10px;padding:.05rem .45rem;}
+.ft-who__car.no{background:#f1f1f1;color:#888;}
+.ft-who__tel{display:inline-block;margin-top:.15rem;font-size:.8rem;color:var(--teal);}
+.ft-who__note{font-size:.76rem;color:#666;margin-top:.15rem;}
+.ft-links{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem;}.ft-links .btn{min-height:38px;text-decoration:none;}
+.ft-warn{font-size:.78rem;color:var(--wine);}
 .tv-day{font-family:'Cinzel',serif;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);margin:.9rem 0 .2rem;}
 .tv-fl{display:grid;grid-template-columns:3.6rem 1fr auto;gap:.7rem;align-items:center;padding:.55rem .3rem;border-bottom:1px solid rgba(0,0,0,.05);cursor:pointer;}
 .tv-fl:hover{background:rgba(184,146,74,.07);}
@@ -6064,12 +6075,37 @@ function _ftFlights(list) {
     .sort(function(a, b) { return ((a.at && a.at.getTime()) || 9e15) - ((b.at && b.at.getTime()) || 9e15) || a.kind.localeCompare(b.kind); });
 }
 function ftWhen(w) { _ftWhen = w; _renderFlightTracker(_ftList); }
+var _ftKind = '';
+function ftKind(k) { _ftKind = k; _renderFlightTracker(_ftList); }
+// "Today · in 3h 20m", "Tomorrow · in 20h", "In 6 days", "Landed 40 min ago"…
+function _ftWhenText(f, now) {
+  if (!f.at) return 'Date not known yet';
+  var arr = f.kind === 'arr', ms = f.at.getTime() - now;
+  var nboDay = function(t) { return new Date(t + 3 * 36e5).toISOString().slice(0, 10); };
+  var days = Math.round((Date.parse(nboDay(f.at.getTime())) - Date.parse(nboDay(now))) / 864e5);
+  var dur = function(x) {
+    var m = Math.round(Math.abs(x) / 60000), h = Math.floor(m / 60), mm = m % 60;
+    return h ? h + 'h' + (mm ? ' ' + mm + 'm' : '') : mm + ' min';
+  };
+  if (ms > 0) {
+    if (days === 0) return 'Today · ' + (arr ? 'lands' : 'takes off') + ' in ' + dur(ms);
+    if (days === 1) return 'Tomorrow · in ' + dur(ms);
+    return 'In ' + days + ' days';
+  }
+  if (-ms < 2 * 36e5) return (arr ? 'Should have landed' : 'Should have left') + ' · ' + dur(ms) + ' ago';
+  return (arr ? 'Landed' : 'Left') + (days === 0 ? ' today' : days === -1 ? ' yesterday' : ' ' + -days + ' days ago');
+}
+// "KQ101 from London Heathrow" → "from London Heathrow"
+function _ftRoute(text) {
+  var m = /\b(from|to)\b.*$/i.exec(String(text || ''));
+  return m ? m[0].charAt(0).toUpperCase() + m[0].slice(1) : '';
+}
 function _renderFlightTracker(list) {
   _ftList = list || [];
   var host = document.getElementById('travel-tracker'), bar = document.getElementById('ft-when');
   if (!host) return;
   var now = Date.now(), DAY = 864e5;
-  var all = _ftFlights(_ftList);
+  var all = _ftFlights(_ftList).filter(function(f) { return !_ftKind || f.kind === _ftKind; });
   // A flight counts as done 2 hours after its scheduled time.
   var isDone = function(f) { return f.at && f.at.getTime() + 2 * 36e5 < now; };
   var todayKey = new Date(now + 3 * 36e5).toISOString().slice(0, 10);
@@ -6077,45 +6113,56 @@ function _renderFlightTracker(list) {
     week: function(f) { return !isDone(f) && f.at && f.at.getTime() < now + 7 * DAY; }, all: function() { return true; } };
   var shown = all.filter(pick[_ftWhen] || pick.upcoming);
   var count = function(k) { return all.filter(pick[k]).length; };
-  if (bar) bar.innerHTML = [['upcoming', 'Upcoming'], ['today', 'Today'], ['week', 'Next 7 days'], ['all', 'All']].map(function(x) {
-    return '<button type="button" class="ft-chip' + (_ftWhen === x[0] ? ' on' : '') + '" onclick="ftWhen(\'' + x[0] + '\')">' + x[1] + ' <b>' + count(x[0]) + '</b></button>';
-  }).join('');
+  var chip = function(on, click, label, n) {
+    return '<button type="button" class="ft-chip' + (on ? ' on' : '') + '" onclick="' + click + '">' + label + (n == null ? '' : ' <b>' + n + '</b>') + '</button>';
+  };
+  if (bar) bar.innerHTML =
+    '<div class="ft-when__row">' + [['upcoming', 'Upcoming'], ['today', 'Today'], ['week', 'Next 7 days'], ['all', 'All']].map(function(x) {
+      return chip(_ftWhen === x[0], "ftWhen('" + x[0] + "')", x[1], count(x[0])); }).join('') + '</div>' +
+    '<div class="ft-when__row">' + chip(!_ftKind, "ftKind('')", 'Both') +
+      chip(_ftKind === 'arr', "ftKind('arr')", '&#128748; Arrivals') + chip(_ftKind === 'dep', "ftKind('dep')", '&#128747; Departures') + '</div>';
   if (!shown.length) {
-    host.innerHTML = '<div class="empty-state">' + (all.length ? 'No flights here.' : 'No flights saved yet. Add them in each guest’s Hotel & travel, or with Import travel.') + '</div>';
+    host.innerHTML = '<div class="empty-state">' + (_ftList.length ? 'No flights here.' : 'No flights saved yet. Add them in each guest’s Hotel & travel, or with Import travel.') + '</div>';
   } else {
     var next = shown.find(function(f) { return f.at && f.at.getTime() > now; });
     var day = '';
     host.innerHTML = shown.map(function(f) {
       var head = '';
-      if (f.date !== day) { day = f.date; head = '<div class="tv-day">' + escapeAttr(f.date ? _fmtDay(f.date) : 'No date yet') + '</div>'; }
+      if (f.date !== day) { day = f.date; head = '<div class="ft-day">' + escapeAttr(f.date ? new Date(f.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Date not known yet') + '</div>'; }
       var arr = f.kind === 'arr', ms = f.at ? f.at.getTime() - now : null, done = isDone(f);
-      var status = ms == null ? 'No date yet'
-        : ms > 0 ? (arr ? 'Lands' : 'Takes off') + ' in ' + _ftAgo(ms)
-        : done ? (arr ? 'Landed' : 'Left') + ' · ' + _ftAgo(ms) + ' ago'
-        : (arr ? 'Landing now' : 'Leaving now') + ' · ' + _ftAgo(ms) + ' ago';
       var soon = ms != null && ms > 0 && ms < 6 * 36e5;
       var ppl = f.guests.reduce(function(n, x) { return n + x.people; }, 0);
       var cars = f.guests.filter(function(x) { return x.car; }).reduce(function(n, x) { return n + x.people; }, 0);
+      var job = arr ? 'pickup' : 'drop-off';
+      var carLine = cars
+        ? '<div class="ft-car need">&#128663; ' + (arr ? 'Pickup' : 'Drop-off') + ' needed · ' + cars + ' ' + (cars === 1 ? 'person' : 'people') + (cars < ppl ? ' (of ' + ppl + ')' : '') + '</div>'
+        : '<div class="ft-car">No ' + job + ' needed</div>';
+      var route = _ftRoute(f.text);
       var q = encodeURIComponent(f.code + ' flight status');
       var links = f.code
         ? '<a class="btn btn-primary btn-sm" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + q + '">Live status ↗</a>' +
           '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://www.flightaware.com/live/flight/' + encodeURIComponent(f.code) + '">FlightAware ↗</a>'
-        : '<span class="ft-warn">Flight number missing</span>';
+        : '<span class="ft-warn">Flight number missing — add it in their Hotel &amp; travel</span>';
       var who = f.guests.map(function(x) {
         var tel = String(x.g.phone || '').replace(/^'/, '');
-        return '<div class="ft-who"><span class="ft-who__name" onclick="openTravelForm(\'' + escapeAttr(x.g.id) + '\')">' + escapeAttr(_guestDisplayName(x.g)) + '</span>' +
-          ' <span class="ft-who__n">' + x.people + '</span>' + (x.car ? ' <span class="tv-chip car">&#128663; ' + (arr ? 'pickup' : 'drop-off') + '</span>' : '') +
-          (tel ? ' <a class="ft-who__tel" href="tel:' + escapeAttr(tel.replace(/[^\d+]/g, '')) + '">' + escapeAttr(tel) + '</a>' : '') +
+        return '<div class="ft-who">' +
+          '<div class="ft-who__line"><span class="ft-who__name" onclick="openTravelForm(\'' + escapeAttr(x.g.id) + '\')">' + escapeAttr(_guestDisplayName(x.g)) + '</span>' +
+            '<span class="ft-who__n">' + x.people + ' ' + (x.people === 1 ? 'person' : 'people') + '</span>' +
+            (x.car ? '<span class="ft-who__car">&#128663; ' + job + '</span>' : '<span class="ft-who__car no">no ' + job + '</span>') + '</div>' +
+          (tel ? '<a class="ft-who__tel" href="tel:' + escapeAttr(tel.replace(/[^\d+]/g, '')) + '">&#128222; ' + escapeAttr(tel) + '</a>' : '') +
           (x.notes ? '<div class="ft-who__note">' + escapeAttr(x.notes) + '</div>' : '') + '</div>';
       }).join('');
-      return head + '<div class="ft-card' + (done ? ' done' : '') + (f === next ? ' next' : '') + (soon ? ' soon' : '') + '">' +
-        '<div class="ft-card__top"><div class="ft-time">' + escapeAttr(f.time || '--:--') + '</div>' +
-          '<div class="ft-main"><div class="ft-code">' + (arr ? '&#128748; ' : '&#128747; ') + escapeAttr(f.code || f.text || '—') + '</div>' +
-            '<div class="ft-route">' + escapeAttr((arr ? 'Arriving · ' : 'Leaving · ') + (f.text && f.text.toUpperCase().replace(/\s/g, '') !== f.code ? f.text : 'Nairobi (NBO)')) + '</div></div>' +
-          '<div class="ft-status">' + escapeAttr(status) + (f === next ? '<span class="ft-next">Next</span>' : '') + '</div></div>' +
-        '<div class="ft-sum">' + ppl + ' ' + (ppl === 1 ? 'person' : 'people') + ' · ' + f.guests.length + ' invite' + (f.guests.length === 1 ? '' : 's') +
-          (cars ? ' · <b>' + cars + ' need a ' + (arr ? 'pickup' : 'drop-off') + '</b>' : '') + '</div>' +
-        '<div class="ft-list">' + who + '</div><div class="ft-links">' + links + '</div></div>';
+      return head + '<div class="ft-card ' + (arr ? 'arr' : 'dep') + (done ? ' done' : '') + (f === next ? ' next' : '') + (soon ? ' soon' : '') + '">' +
+        '<div class="ft-band"><span>' + (arr ? '&#128748; Arriving in Nairobi' : '&#128747; Leaving Nairobi') + '</span>' +
+          (f === next ? '<span class="ft-next">Next up</span>' : '') + '</div>' +
+        '<div class="ft-body">' +
+          '<div class="ft-head"><div class="ft-time">' + escapeAttr(f.time || '--:--') + '</div>' +
+            '<div class="ft-main"><div class="ft-code">' + escapeAttr(f.code || 'No flight number') + '</div>' +
+              '<div class="ft-route">' + escapeAttr([route, f.date ? _fmtDay(f.date) : ''].filter(Boolean).join(' · ')) + '</div></div></div>' +
+          '<div class="ft-status">' + escapeAttr(_ftWhenText(f, now)) + '</div>' +
+          carLine +
+          '<div class="ft-list"><div class="ft-list__h">On this flight · ' + ppl + ' ' + (ppl === 1 ? 'person' : 'people') + '</div>' + who + '</div>' +
+          '<div class="ft-links">' + links + '</div></div></div>';
     }).join('');
   }
   // Keep the countdowns fresh while the page is open.
