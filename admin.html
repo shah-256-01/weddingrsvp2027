@@ -374,6 +374,11 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
 @media (max-width:760px){ .tv-flights{grid-template-columns:1fr;} }
 .tv-flights h4{font-family:'Cormorant Garamond',serif;color:var(--wine);font-size:1.35rem;font-weight:500;margin:0 0 .3rem;border-bottom:1px solid rgba(0,0,0,.08);padding-bottom:.3rem;}
 .tv-card > .msgx-seg{flex-wrap:wrap;}
+body.role-travel .admin-tab:not([data-tab="travel"]),body.role-travel .admin-nav .btn-secondary,body.role-travel #deadline-chip{display:none !important;}
+body.role-travel .tv-row,body.role-travel .ft-who__name{cursor:default;}
+body.role-travel .tv-row:hover{background:inherit;}
+body.role-travel .ft-who__name:hover{text-decoration:none;}
+body.role-travel .admin-nav-title::after{content:' · Travel (view only)';font-size:.75em;opacity:.8;}
 .ft-when{display:flex;flex-wrap:wrap;gap:.35rem;}
 .ft-chip{font:inherit;font-size:.74rem;padding:.3rem .65rem;border-radius:20px;border:1px solid rgba(0,0,0,.12);background:#fff;color:var(--text,#333);cursor:pointer;min-height:32px;}
 .ft-chip b{color:var(--wine);margin-left:.15rem;}
@@ -1492,6 +1497,23 @@ function _forgetPin() {
 }
 function _isRemembered() { return !!_rememberedPin(); }
 
+// ── Travel-only sign-in ──
+// The server answers checkPin with a role. The travel PIN gets 'travel': only
+// the Travel tab, read-only. The server enforces it too (it strips the data
+// and refuses every other action); this just keeps the screen tidy.
+function _setRole(role) {
+  try { if (role === 'travel') sessionStorage.setItem('wa:role', 'travel'); else sessionStorage.removeItem('wa:role'); } catch (e) {}
+  if (role === 'travel') _enterTravelOnly();
+}
+function _travelOnly() {
+  try { if (sessionStorage.getItem('wa:role') === 'travel') return true; } catch (e) {}
+  return document.body.classList.contains('role-travel');
+}
+function _enterTravelOnly() {
+  document.body.classList.add('role-travel');
+  var b = document.querySelector('.admin-tab[data-tab="travel"]');
+  if (b && typeof switchTab === 'function' && !(document.getElementById('tab-travel') || {}).classList.contains('active')) switchTab('travel', b);
+}
 (function installBackendShim() {
   function getPin() {
     try { return sessionStorage.getItem(ADMIN_PIN_KEY) || _rememberedPin() || ''; } catch (e) { return ''; }
@@ -1526,6 +1548,7 @@ function _isRemembered() { return !!_rememberedPin(); }
     }).then(function(json) {
       if (timer) clearTimeout(timer);
       if (json && json.ok) {
+        if (method === 'checkPin' && json.data && json.data.role) _setRole(json.data.role);
         if (state.success) state.success(json.data);
       } else {
         var msg = (json && json.error) || 'Request failed';
@@ -2027,6 +2050,10 @@ function checkLogin() {
   }
   document.getElementById('pin-error').textContent = '';
   _setSigningIn(true);
+  // Typing a PIN in is a fresh sign-in: drop any list saved on this phone by
+  // a previous sign-in (it could be the full admin list) and its role.
+  _clearBootCache();
+  try { sessionStorage.removeItem('wa:role'); } catch (e) {}
   // Start loading the guest list with this PIN alongside the check, so a
   // correct PIN lands on the list one round trip sooner.
   try { sessionStorage.setItem(ADMIN_PIN_KEY, pin); } catch (e) {}
@@ -2228,6 +2255,7 @@ function refreshEventFilterOptions() {
 }
 
 function switchTab(name, btn) {
+  if (_travelOnly() && name !== 'travel') { name = 'travel'; btn = document.querySelector('.admin-tab[data-tab="travel"]'); }
   document.querySelectorAll('.admin-panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
   document.getElementById('tab-' + name).classList.add('active');
@@ -2672,6 +2700,7 @@ function renderDeadlineChip() {
 // path — header stats are already on screen via refreshStats(). We only
 // need this when the user opens the By-Event view.
 function loadStats() {
+  if (_travelOnly()) return;
   google.script.run
     .withSuccessHandler(function(data) {
       var s = data || {};
@@ -2795,6 +2824,7 @@ function _runAfterGuestsLoaded() {
   q.forEach(function(fn) { try { fn(); } catch (e) {} });
 }
 function _applyBootstrap(data, silent) {
+  if (data && data.role === 'travel') _setRole('travel');
   // Events come along in the same payload — one less round-trip on boot.
   var eventsInPayload = Array.isArray(data.events) && data.events.length > 0;
   if (eventsInPayload) { setAllEvents(data.events); afterEventsLoaded(); }
@@ -2804,9 +2834,11 @@ function _applyBootstrap(data, silent) {
   setDuplicates(data.duplicates);
   allDeletedGuests   = _canonGuests(data.deletedGuests);
   _showEmailStatus(data.emailStatus);
-  _applyPendingMarks();
-  _applyPendingGuestEdits();
-  _scheduleMarkFlush(1000);
+  if (!_travelOnly()) {
+    _applyPendingMarks();
+    _applyPendingGuestEdits();
+    _scheduleMarkFlush(1000);
+  }
   refreshStats();
   renderGuestView();
   _refreshMessagesIfOpen();
@@ -3552,6 +3584,8 @@ function adminLogout() {
   hideSessionWarning();
   _forgetPin();
   _clearBootCache();
+  try { sessionStorage.removeItem('wa:role'); } catch (e) {}
+  document.body.classList.remove('role-travel');
   document.getElementById('admin-dashboard').classList.add('hidden');
   document.getElementById('admin-login-screen').classList.remove('hidden');
   document.getElementById('pin-input').value = '';
@@ -6159,6 +6193,7 @@ function _renderTravelSchedule(list) {
 
 var _travelEditId = null;
 function openTravelForm(guestId) {
+  if (_travelOnly()) return;   // view-only sign-in
   var g = allGuests.find(function(x) { return x.id === guestId; });
   if (!g) return;
   _travelEditId = guestId;
@@ -6411,6 +6446,7 @@ var DEFAULT_MSG_CONFIG = {
 };
 
 function loadMessageConfigFromServer() {
+  if (_travelOnly()) return;
   google.script.run
     .withSuccessHandler(function(cfg) {
       messageConfig = cfg;
@@ -7043,6 +7079,7 @@ var _markFlushTimer = null, _markFlushing = false;
 // saved by themselves on a later visit once Code.gs is redeployed.
 var _markKindsWaiting = {};
 function _scheduleMarkFlush(ms) {
+  if (_travelOnly()) return;
   clearTimeout(_markFlushTimer);
   _markFlushTimer = setTimeout(_flushInviteMarks, ms);
 }

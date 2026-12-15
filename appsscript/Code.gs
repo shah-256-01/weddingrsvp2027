@@ -108,6 +108,7 @@ function doPost(e) {
   // deciding how much of an error to reveal (security finding #7).
   let action = '';
   let isAdminAction = false;
+  let travelRole = false;
   try {
     let body;
     try {
@@ -166,7 +167,13 @@ function doPost(e) {
         return jsonResponse({ ok: false, error: 'Too many attempts. Please wait a minute and try again.' });
       }
       const pinToCheck = action === 'checkPin' ? String((payload || {}).pin || '') : String(pin || '');
-      if (!constantTimeEquals(pinToCheck, String(ADMIN_PIN))) {
+      const isAdminPin = constantTimeEquals(pinToCheck, String(ADMIN_PIN));
+      // A second, view-only PIN for whoever runs airport transfers: it opens
+      // the Travel tab and nothing else (see _travelOnlyView).
+      const travelPin = _travelPin();
+      travelRole = !isAdminPin && !!travelPin && constantTimeEquals(pinToCheck, travelPin) &&
+        TRAVEL_PIN_ACTIONS.indexOf(action) > -1;
+      if (!isAdminPin && !travelRole) {
         rl.count += 1;
         // TTL = remaining window, so the key expires with the window rather
         // than being extended by each failure.
@@ -187,7 +194,7 @@ function doPost(e) {
     else if (action === 'deleteGuest')      result = deleteGuest(payload);
     else if (action === 'restoreGuest')     result = restoreGuest(payload);
     else if (action === 'bulkAddGuests')    result = bulkAddGuests(payload);
-    else if (action === 'getGuests')        result = getGuests();
+    else if (action === 'getGuests')        result = travelRole ? _travelOnlyView({ guests: getGuests(), rsvps: [] }).guests : getGuests();
     else if (action === 'getDeletedGuests') result = getDeletedGuests();
     else if (action === 'getStats')         result = getStats();
     else if (action === 'getDuplicates')    result = getDuplicates();
@@ -201,7 +208,7 @@ function doPost(e) {
     else if (action === 'markDetailsSent')  result = markInviteSent(payload.guestId, !!payload.clear, 'details_sent_at');
     else if (action === 'markTravelMsgSent') result = markInviteSent(payload.guestId, !!payload.clear, 'travel_msg_sent_at');
     else if (action === 'updateRSVP')       result = updateRSVP(payload);
-    else if (action === 'getBootstrap')     result = getBootstrap();
+    else if (action === 'getBootstrap')     result = travelRole ? _travelOnlyView(getBootstrap()) : getBootstrap();
     else if (action === 'getMessageConfig') result = getMessageConfig();
     else if (action === 'saveMessageConfig') result = saveMessageConfig(payload);
     else if (action === 'bulkDelete')       result = bulkDelete(payload);
@@ -213,7 +220,7 @@ function doPost(e) {
     else if (action === 'adminImportReplies') result = adminImportReplies(payload);
     else if (action === 'markEventsTold')   result = markEventsTold(payload);
     else if (action === 'updateTravel')     result = updateTravel(payload);
-    else if (action === 'checkPin')         result = { ok: true };
+    else if (action === 'checkPin')         result = { ok: true, role: travelRole ? 'travel' : 'admin' };
     else if (action === 'validate') {
       const rateKey = 'validate_' + String(payload.code || '').toUpperCase().trim();
       const cache = CacheService.getScriptCache();
@@ -3273,6 +3280,43 @@ function getRSVPsByFamily() {
 // 15 min TTL: only edits typed straight into the sheet wait for it.
 const BOOTSTRAP_TTL_SEC = 900;
 const SENT_MARK_AT_KEY = 'sent_mark_at';
+// ── Travel-only PIN ──────────────────────────────────────
+// Optional Script Property TRAVEL_PIN (8+ characters, different from
+// ADMIN_PIN). It can only sign in and read: guests who are overseas or have
+// travel details, with just their name, phone, side and travel columns, and
+// whether they replied yes to each event. No other replies, notes, messages
+// or settings, and it can't change anything.
+const TRAVEL_PIN_ACTIONS = ['checkPin', 'getBootstrap', 'getGuests'];
+function _travelPin() {
+  const p = String(PropertiesService.getScriptProperties().getProperty('TRAVEL_PIN') || '').trim();
+  return p.length >= 8 && p !== String(ADMIN_PIN) ? p : '';
+}
+function _travelOnlyView(data) {
+  const keepGuest = ['id', 'first_name', 'last_name', 'phone', 'relationship', 'group', 'is_overseas', 'invitation_code', 'status'];
+  const hasTravel = function(g) { return TRAVEL_FIELDS.some(function(f) { return String(g[f] == null ? '' : g[f]).trim() !== ''; }); };
+  const guests = (data.guests || []).filter(function(g) {
+    return String(g.status || '').toUpperCase() !== 'DELETED' &&
+      (String(g.is_overseas || '').toUpperCase() === 'TRUE' || hasTravel(g));
+  }).map(function(g) {
+    const o = {};
+    Object.keys(g).forEach(function(k) {
+      if (keepGuest.indexOf(k) > -1 || TRAVEL_FIELDS.indexOf(k) > -1 || /_guests$/.test(k)) o[k] = g[k];
+    });
+    return o;
+  });
+  const codes = {};
+  guests.forEach(function(g) { codes[String(g.invitation_code || '').toUpperCase().trim()] = 1; });
+  const rsvps = (data.rsvps || []).filter(function(r) {
+    return codes[String(r.invitation_code || '').toUpperCase().trim()];
+  }).map(function(r) {
+    const o = { invitation_code: r.invitation_code, timestamp: r.timestamp, status: r.status };
+    Object.keys(r).forEach(function(k) { if (/ (Attending|Guests)$/.test(k)) o[k] = r[k]; });
+    return o;
+  });
+  return { role: 'travel', events: data.events || [], guests: guests, rsvps: rsvps,
+    submittedCodes: [], duplicates: [], deletedGuests: [], emailStatus: null };
+}
+
 function getBootstrap() {
   return cachedReadChunked('bootstrap', _buildBootstrap, BOOTSTRAP_TTL_SEC);
 }
