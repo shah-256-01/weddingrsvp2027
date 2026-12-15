@@ -373,6 +373,30 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
 .tv-flights{display:grid;grid-template-columns:1fr 1fr;gap:1.4rem;}
 @media (max-width:760px){ .tv-flights{grid-template-columns:1fr;} }
 .tv-flights h4{font-family:'Cormorant Garamond',serif;color:var(--wine);font-size:1.35rem;font-weight:500;margin:0 0 .3rem;border-bottom:1px solid rgba(0,0,0,.08);padding-bottom:.3rem;}
+.tv-card > .msgx-seg{flex-wrap:wrap;}
+.ft-when{display:flex;flex-wrap:wrap;gap:.35rem;}
+.ft-chip{font:inherit;font-size:.74rem;padding:.3rem .65rem;border-radius:20px;border:1px solid rgba(0,0,0,.12);background:#fff;color:var(--text,#333);cursor:pointer;min-height:32px;}
+.ft-chip b{color:var(--wine);margin-left:.15rem;}
+.ft-chip.on{background:var(--wine);border-color:var(--wine);color:#fff;}.ft-chip.on b{color:#fff;}
+.ft-card{border:1px solid rgba(0,0,0,.09);border-radius:6px;padding:.75rem .85rem;margin:.45rem 0;background:#fff;}
+.ft-card.next{border-color:var(--gold);box-shadow:0 0 0 2px rgba(184,150,90,.25);}
+.ft-card.soon .ft-status{color:var(--wine);font-weight:600;}
+.ft-card.done{opacity:.55;}
+.ft-card__top{display:grid;grid-template-columns:auto 1fr auto;gap:.75rem;align-items:start;}
+.ft-time{font-family:'Cormorant Garamond',serif;font-size:1.6rem;line-height:1;color:var(--wine);min-width:3.6rem;}
+.ft-code{font-weight:600;font-size:1rem;letter-spacing:.03em;}
+.ft-route{font-size:.76rem;color:var(--muted);margin-top:.1rem;overflow-wrap:anywhere;}
+.ft-status{font-size:.76rem;text-align:right;color:var(--muted);white-space:nowrap;}
+.ft-next{display:block;margin-top:.25rem;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);}
+.ft-sum{font-size:.78rem;margin:.55rem 0 .35rem;color:var(--muted);}.ft-sum b{color:var(--wine);font-weight:600;}
+.ft-who{font-size:.82rem;padding:.25rem 0;border-top:1px dashed rgba(0,0,0,.07);overflow-wrap:anywhere;}
+.ft-who__name{cursor:pointer;font-weight:500;}.ft-who__name:hover{text-decoration:underline;}
+.ft-who__n{display:inline-block;min-width:1.3rem;text-align:center;font-size:.7rem;background:var(--gold-pale);border-radius:10px;padding:0 .35rem;}
+.ft-who__tel{font-size:.74rem;color:var(--teal);margin-left:.2rem;white-space:nowrap;}
+.ft-who__note{font-size:.72rem;color:var(--muted);margin-top:.1rem;}
+.ft-links{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.55rem;}.ft-links .btn{min-height:36px;text-decoration:none;}
+.ft-warn{font-size:.74rem;color:var(--wine);}
+@media (max-width:520px){ .ft-card__top{grid-template-columns:auto 1fr;} .ft-status{grid-column:1 / -1;text-align:left;} }
 .tv-day{font-family:'Cinzel',serif;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);margin:.9rem 0 .2rem;}
 .tv-fl{display:grid;grid-template-columns:3.6rem 1fr auto;gap:.7rem;align-items:center;padding:.55rem .3rem;border-bottom:1px solid rgba(0,0,0,.05);cursor:pointer;}
 .tv-fl:hover{background:rgba(184,146,74,.07);}
@@ -942,6 +966,7 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
       <div class="msgx-seg rsvp-hc-tabs" role="tablist">
         <button type="button" role="tab" id="tv-tab-guests" class="active" onclick="travelView('guests')">Guests</button>
         <button type="button" role="tab" id="tv-tab-flights" onclick="travelView('flights')">Arrivals &amp; departures</button>
+        <button type="button" role="tab" id="tv-tab-tracker" onclick="travelView('tracker')">&#9992; Flight tracker</button>
       </div>
       <div id="tv-pane-guests">
         <div class="tv-toolbar">
@@ -962,6 +987,13 @@ body{background:var(--admin-bg);color:var(--ink);font-family:'Jost',sans-serif;f
           <div class="tv-toolbar__actions"><button class="btn btn-ghost btn-sm" onclick="exportDriverSchedule()" title="Every airport pickup and drop-off in time order, for whoever is organising the drivers">&#8595; Pickups &amp; drop-offs</button></div>
         </div>
         <div id="travel-schedule"></div>
+      </div>
+      <div id="tv-pane-tracker" class="hidden">
+        <div class="tv-toolbar">
+          <div class="tv-toolbar__title">Every flight, with who’s on it &middot; times are scheduled, Kenya time &middot; tap “Live status” for delays and gates</div>
+          <div class="ft-when" id="ft-when"></div>
+        </div>
+        <div id="travel-tracker"></div>
       </div>
     </div>
   </div>
@@ -5901,9 +5933,9 @@ function _travelMatches(g, f) {
   return true;
 }
 function travelView(v) {
-  if (v !== 'flights') v = 'guests';
+  if (v !== 'flights' && v !== 'tracker') v = 'guests';
   _ssSet('wa:travelView', v);
-  ['guests', 'flights'].forEach(function(w) {
+  ['guests', 'flights', 'tracker'].forEach(function(w) {
     var on = w === v;
     var b = document.getElementById('tv-tab-' + w), pane = document.getElementById('tv-pane-' + w);
     if (b) { b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); }
@@ -5957,7 +5989,106 @@ function renderTravelTab() {
     ? '<div class="tv-head"><div>Guest</div><div>Hotel</div><div>Arrival</div><div>Departure</div></div>' + shown.map(_travelRowHtml).join('')
     : '<div class="empty-state">' + (list.length ? 'Nobody here.' : 'No overseas guests yet. Mark guests as overseas (Edit guest), or use “Hotel & travel” on any guest.') + '</div>');
   _renderTravelSchedule(list);
+  _renderFlightTracker(list);
   travelView(_ssGet('wa:travelView') || 'guests');
+}
+
+// ── Flight tracker ──
+// One card per flight (guests on the same flight share a card), in time
+// order, with a countdown and links to the airline's live status. Times in
+// the app are Nairobi local time (UTC+3, no daylight saving).
+var _ftWhen = 'upcoming', _ftTimer = null, _ftList = [];
+// "KQ101 from London", "KQ 0101", "6E 1733", "EK719 to Dubai" → "KQ101" etc.
+function _flightCode(text) {
+  var m = /\b([A-Z]{2}|[A-Z]\d|\d[A-Z])\s?0*(\d{1,4})\b/.exec(String(text || '').toUpperCase());
+  return m ? m[1] + m[2] : '';
+}
+function _nboTime(date, time) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return null;
+  var t = /^\d{1,2}:\d{2}$/.test(time || '') ? (time.length === 4 ? '0' + time : time) : '12:00';
+  return new Date(date + 'T' + t + ':00+03:00');
+}
+function _ftAgo(ms) {
+  var m = Math.round(Math.abs(ms) / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  return d ? d + 'd ' + (h ? h + 'h' : '') : h ? h + 'h ' + (mm ? mm + 'm' : '') : mm + 'm';
+}
+function _ftFlights(list) {
+  var by = {};
+  list.forEach(function(g) {
+    ['arr', 'dep'].forEach(function(kind) {
+      var date = _tv(g, kind + '_date'), text = _tv(g, kind + '_flight'), time = _tv(g, kind + '_time');
+      if (!date && !text) return;
+      var code = _flightCode(text);
+      var key = kind + '|' + date + '|' + (code || ('?' + g.id));
+      var f = by[key] || (by[key] = { kind: kind, date: date, time: time, code: code, text: text, guests: [] });
+      if (!f.time && time) f.time = time;
+      var t = _tv(g, 'transfer');
+      f.guests.push({ g: g, people: _travelPeople(g), car: kind === 'arr' ? (t === 'Both' || t === 'Arrival') : (t === 'Both' || t === 'Departure'), notes: _tv(g, 'notes') });
+    });
+  });
+  return Object.keys(by).map(function(k) { var f = by[k]; f.at = _nboTime(f.date, f.time); return f; })
+    .sort(function(a, b) { return ((a.at && a.at.getTime()) || 9e15) - ((b.at && b.at.getTime()) || 9e15) || a.kind.localeCompare(b.kind); });
+}
+function ftWhen(w) { _ftWhen = w; _renderFlightTracker(_ftList); }
+function _renderFlightTracker(list) {
+  _ftList = list || [];
+  var host = document.getElementById('travel-tracker'), bar = document.getElementById('ft-when');
+  if (!host) return;
+  var now = Date.now(), DAY = 864e5;
+  var all = _ftFlights(_ftList);
+  // A flight counts as done 2 hours after its scheduled time.
+  var isDone = function(f) { return f.at && f.at.getTime() + 2 * 36e5 < now; };
+  var todayKey = new Date(now + 3 * 36e5).toISOString().slice(0, 10);
+  var pick = { upcoming: function(f) { return !isDone(f); }, today: function(f) { return f.date === todayKey; },
+    week: function(f) { return !isDone(f) && f.at && f.at.getTime() < now + 7 * DAY; }, all: function() { return true; } };
+  var shown = all.filter(pick[_ftWhen] || pick.upcoming);
+  var count = function(k) { return all.filter(pick[k]).length; };
+  if (bar) bar.innerHTML = [['upcoming', 'Upcoming'], ['today', 'Today'], ['week', 'Next 7 days'], ['all', 'All']].map(function(x) {
+    return '<button type="button" class="ft-chip' + (_ftWhen === x[0] ? ' on' : '') + '" onclick="ftWhen(\'' + x[0] + '\')">' + x[1] + ' <b>' + count(x[0]) + '</b></button>';
+  }).join('');
+  if (!shown.length) {
+    host.innerHTML = '<div class="empty-state">' + (all.length ? 'No flights here.' : 'No flights saved yet. Add them in each guest’s Hotel & travel, or with Import travel.') + '</div>';
+  } else {
+    var next = shown.find(function(f) { return f.at && f.at.getTime() > now; });
+    var day = '';
+    host.innerHTML = shown.map(function(f) {
+      var head = '';
+      if (f.date !== day) { day = f.date; head = '<div class="tv-day">' + escapeAttr(f.date ? _fmtDay(f.date) : 'No date yet') + '</div>'; }
+      var arr = f.kind === 'arr', ms = f.at ? f.at.getTime() - now : null, done = isDone(f);
+      var status = ms == null ? 'No date yet'
+        : ms > 0 ? (arr ? 'Lands' : 'Takes off') + ' in ' + _ftAgo(ms)
+        : done ? (arr ? 'Landed' : 'Left') + ' · ' + _ftAgo(ms) + ' ago'
+        : (arr ? 'Landing now' : 'Leaving now') + ' · ' + _ftAgo(ms) + ' ago';
+      var soon = ms != null && ms > 0 && ms < 6 * 36e5;
+      var ppl = f.guests.reduce(function(n, x) { return n + x.people; }, 0);
+      var cars = f.guests.filter(function(x) { return x.car; }).reduce(function(n, x) { return n + x.people; }, 0);
+      var q = encodeURIComponent(f.code + ' flight status');
+      var links = f.code
+        ? '<a class="btn btn-primary btn-sm" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + q + '">Live status ↗</a>' +
+          '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://www.flightaware.com/live/flight/' + encodeURIComponent(f.code) + '">FlightAware ↗</a>'
+        : '<span class="ft-warn">Flight number missing</span>';
+      var who = f.guests.map(function(x) {
+        var tel = String(x.g.phone || '').replace(/^'/, '');
+        return '<div class="ft-who"><span class="ft-who__name" onclick="openTravelForm(\'' + escapeAttr(x.g.id) + '\')">' + escapeAttr(_guestDisplayName(x.g)) + '</span>' +
+          ' <span class="ft-who__n">' + x.people + '</span>' + (x.car ? ' <span class="tv-chip car">&#128663; ' + (arr ? 'pickup' : 'drop-off') + '</span>' : '') +
+          (tel ? ' <a class="ft-who__tel" href="tel:' + escapeAttr(tel.replace(/[^\d+]/g, '')) + '">' + escapeAttr(tel) + '</a>' : '') +
+          (x.notes ? '<div class="ft-who__note">' + escapeAttr(x.notes) + '</div>' : '') + '</div>';
+      }).join('');
+      return head + '<div class="ft-card' + (done ? ' done' : '') + (f === next ? ' next' : '') + (soon ? ' soon' : '') + '">' +
+        '<div class="ft-card__top"><div class="ft-time">' + escapeAttr(f.time || '--:--') + '</div>' +
+          '<div class="ft-main"><div class="ft-code">' + (arr ? '&#128748; ' : '&#128747; ') + escapeAttr(f.code || f.text || '—') + '</div>' +
+            '<div class="ft-route">' + escapeAttr((arr ? 'Arriving · ' : 'Leaving · ') + (f.text && f.text.toUpperCase().replace(/\s/g, '') !== f.code ? f.text : 'Nairobi (NBO)')) + '</div></div>' +
+          '<div class="ft-status">' + escapeAttr(status) + (f === next ? '<span class="ft-next">Next</span>' : '') + '</div></div>' +
+        '<div class="ft-sum">' + ppl + ' ' + (ppl === 1 ? 'person' : 'people') + ' · ' + f.guests.length + ' invite' + (f.guests.length === 1 ? '' : 's') +
+          (cars ? ' · <b>' + cars + ' need a ' + (arr ? 'pickup' : 'drop-off') + '</b>' : '') + '</div>' +
+        '<div class="ft-list">' + who + '</div><div class="ft-links">' + links + '</div></div>';
+    }).join('');
+  }
+  // Keep the countdowns fresh while the page is open.
+  if (!_ftTimer) _ftTimer = setInterval(function() {
+    var pane = document.getElementById('tv-pane-tracker');
+    if (pane && !pane.classList.contains('hidden') && !document.hidden) _renderFlightTracker(_ftList);
+  }, 60000);
 }
 // Airport transfer for one leg: 'need' (asked for), 'no' (said not needed,
 // or only wants the other leg), '' (not asked yet).
